@@ -28,31 +28,14 @@ const fade = {
 };
 
 const darkness = "calc(var(--dusk) * 100%)";
-const portrait = "@media (orientation: portrait)";
+const panelWidth = (ratio: number) => `min(58vw, 100svh * ${ratio})`;
 
 const styles = stylex.create({
-  card: {
-    alignItems: "center",
-    backdropFilter: "blur(18px) saturate(1.3)",
-    backgroundColor: `color-mix(in oklab, rgb(255 255 255 / 0.84), rgb(14 20 42 / 0.78) ${darkness})`,
-    borderRadius: 24,
-    boxShadow: shadow.lift,
-    display: { default: "block", [media.tablet]: "flex" },
-    gap: "1rem",
-    marginInline: { default: null, [media.tablet]: "0.75rem" },
-    marginTop: { default: null, [media.tablet]: "-2.5rem" },
-    maxWidth: "27rem",
-    padding: "clamp(1.25rem, 3vw, 1.75rem)",
-    position: "relative",
-    ...fade,
-    transitionProperty: "background-color",
-    width: { default: "100%", [media.tablet]: "auto" },
-  },
   chapter: {
     alignItems: "center",
     display: { default: "flex", [media.tablet]: "block" },
     minHeight: { default: "160svh", [media.tablet]: 0 },
-    paddingBlock: { default: "20svh", [media.tablet]: "1.5rem 2.5rem" },
+    paddingBlock: { default: "20svh", [media.tablet]: "1.5rem 3rem" },
     paddingInline: size.gutter,
   },
   chapters: {
@@ -61,104 +44,93 @@ const styles = stylex.create({
     position: "relative",
     zIndex: { default: 1, [media.tablet]: "auto" },
   },
+  copy: {
+    ...fade,
+    color: color.ink,
+    maxWidth: "34rem",
+    paddingTop: { default: null, [media.tablet]: "1.25rem" },
+    transitionProperty: "color",
+  },
+  copyBeside: (width: string) => ({
+    maxWidth: {
+      default: `min(34rem, 100vw - ${width} - 2 * ${size.gutter} - 2rem)`,
+      [media.tablet]: "34rem",
+    },
+  }),
+  copyOver: {
+    "--muted-opacity": { default: "0.92", [media.tablet]: "0.8" },
+    color: { default: "#fff", [media.tablet]: color.ink },
+    textShadow: {
+      default: "0 2px 24px rgb(0 0 0 / 0.35)",
+      [media.tablet]: "none",
+    },
+  },
+  dock: {
+    bottom: { default: "2rem", [media.tablet]: "auto" },
+    position: "absolute",
+    right: { default: size.gutter, [media.tablet]: "0.75rem" },
+    top: { default: "auto", [media.tablet]: "0.75rem" },
+    width: {
+      default: "clamp(16rem, 22vw, 22rem)",
+      [media.tablet]: "min(48vw, 15rem)",
+    },
+  },
   inline: {
     borderRadius: 20,
     display: { default: "none", [media.tablet]: "block" },
     height: "auto",
     width: "100%",
   },
-  dock: {
-    position: "absolute",
-    right: { default: size.gutter, [media.tablet]: "0.75rem" },
-    top: { default: "50%", [media.tablet]: "0.75rem" },
-    translate: { default: "0 -50%", [media.tablet]: "0 0" },
-    width: {
-      default: "clamp(18rem, 30vw, 27rem)",
-      [media.tablet]: "min(48vw, 15rem)",
-    },
-  },
-  head: {
-    alignItems: "center",
-    display: "flex",
-    gap: "0.75rem",
-  },
   journey: {
     "--dusk": "round(var(--glow))",
     "--glow": glow,
     ...fade,
-    backgroundColor: { default: null, [media.tablet]: color.paper },
+    backgroundColor: color.paper,
     color: color.ink,
-    transitionProperty: "background-color, color",
     position: "relative",
+    transitionProperty: "background-color, color",
   },
-  number: {
-    alignItems: "center",
-    backgroundColor: color.vermilion,
-    borderRadius: "50%",
-    color: "#fff",
-    display: "flex",
-    flexShrink: 0,
+  numeral: {
+    color: color.line,
     fontFamily: font.display,
-    fontSize: "0.9rem",
+    fontSize: { default: "clamp(4.5rem, 9vw, 8rem)", [media.tablet]: "3.5rem" },
     fontWeight: 750,
-    height: "2rem",
-    justifyContent: "center",
-    width: "2rem",
+    letterSpacing: "-0.05em",
+    lineHeight: 0.8,
   },
-  backdrop: {
-    filter: "blur(40px) saturate(1.15) brightness(0.62)",
-    objectFit: "cover",
-    scale: 1.15,
+  numeralOver: {
+    color: {
+      default: "rgb(255 255 255 / 0.35)",
+      [media.tablet]: color.line,
+    },
   },
-  backdropTall: {
-    display: { default: "block", [portrait]: "none" },
-  },
-  backdropWide: {
-    display: { default: "none", [portrait]: "block" },
-  },
-  copy: {
-    flexGrow: 1,
-    minWidth: 0,
-  },
-  photo: {
-    objectFit: "contain",
-    objectPosition: { default: "50% 50%", [portrait]: "50% 32%" },
-  },
-  photoTall: {
-    objectFit: { default: "contain", [portrait]: "cover" },
-  },
-  photoWide: {
-    objectFit: { default: "cover", [portrait]: "contain" },
-  },
-  slide: {
-    display: { default: "block", [media.tablet]: "none" },
-    inset: 0,
-    opacity: 0,
+  panel: (ratio: number) => ({
+    aspectRatio: String(ratio),
+    height: "100%",
+    maxWidth: "58vw",
     position: "absolute",
-    transitionDuration: "900ms",
-    transitionProperty: "opacity",
-    transitionTimingFunction: ease.out,
-  },
-  slideShown: {
-    opacity: 1,
+    right: 0,
+    top: 0,
+  }),
+  photo: {
+    objectFit: "cover",
   },
   place: {
     fontSize: {
-      default: "clamp(1.75rem, 3.4vw, 2.5rem)",
-      [media.tablet]: "1.5rem",
+      default: "clamp(2.5rem, 5.5vw, 5rem)",
+      [media.tablet]: "2.25rem",
     },
-    letterSpacing: "-0.035em",
-    lineHeight: 1.05,
-    marginTop: "0.85rem",
+    letterSpacing: "-0.045em",
+    lineHeight: 0.95,
+    marginTop: "0.5rem",
   },
   print: {
     backgroundColor: "#fff",
-    boxShadow: "0 18px 40px -18px rgb(0 0 0 / 0.55)",
-    flexShrink: 0,
-    marginTop: { default: "1.25rem", [media.tablet]: 0 },
-    padding: { default: 6, [media.tablet]: 4 },
-    rotate: { default: "-3deg", [media.tablet]: "3deg" },
-    width: { default: "min(62%, 15rem)", [media.tablet]: "26vw" },
+    boxShadow: shadow.lift,
+    marginTop: "2rem",
+    padding: 7,
+    rotate: "-3deg",
+    width: { default: "min(15rem, 60%)", [media.tablet]: "min(9.5rem, 42%)" },
   },
   printImage: {
     display: "block",
@@ -167,13 +139,25 @@ const styles = stylex.create({
   },
   shade: {
     backgroundImage:
-      "linear-gradient(90deg, rgb(8 10 20 / calc(0.35 + var(--glow) * 0.3)), transparent 60%)",
-    display: { default: "block", [media.tablet]: "none" },
+      "linear-gradient(90deg, rgb(8 10 20 / calc(0.72 + var(--glow) * 0.1)), rgb(8 10 20 / 0.45) 40%, rgb(8 10 20 / 0.1) 65%, transparent)",
     inset: 0,
     position: "absolute",
   },
+  slide: {
+    display: { default: "block", [media.tablet]: "none" },
+    inset: 0,
+    opacity: 0,
+    position: "absolute",
+    transitionDuration: "900ms, 1100ms",
+    transitionProperty: "opacity, translate",
+    transitionTimingFunction: `${ease.out}, ${ease.drawer}`,
+    translate: { default: null, [media.motion]: "0 4%" },
+  },
+  slideShown: {
+    opacity: 1,
+    translate: "0 0",
+  },
   stage: {
-    backgroundColor: { default: "#0b0f1d", [media.tablet]: "transparent" },
     height: { default: "100svh", [media.tablet]: 0 },
     overflow: { default: "hidden", [media.tablet]: "visible" },
     position: "sticky",
@@ -182,19 +166,29 @@ const styles = stylex.create({
   },
   text: {
     ...fade,
-    color: color.muted,
-    transitionProperty: "color",
-    fontSize: "1.0625rem",
-    marginTop: "0.4rem",
+    color: "inherit",
+    fontSize: {
+      default: "clamp(1.125rem, 1.5vw, 1.375rem)",
+      [media.tablet]: "1.0625rem",
+    },
+    marginTop: "1rem",
+    opacity: "var(--muted-opacity, 0.8)",
   },
   when: {
     ...fade,
-    transitionProperty: "color",
     color: `color-mix(in oklab, #a8301e, #ff8f78 ${darkness})`,
     fontSize: "0.8125rem",
     fontWeight: 650,
-    letterSpacing: "0.08em",
+    letterSpacing: "0.12em",
+    marginTop: "1.25rem",
     textTransform: "uppercase",
+    transitionProperty: "color",
+  },
+  whenOver: {
+    color: {
+      default: "#ffb3a3",
+      [media.tablet]: `color-mix(in oklab, #a8301e, #ff8f78 ${darkness})`,
+    },
   },
 });
 
@@ -239,41 +233,41 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
           const [{ src }] = stop.photos;
           const ratio = src.width / src.height;
           const wide = ratio >= 1.4;
-          const tall = ratio <= 0.7;
 
           return (
             <div
               key={stop.id}
               {...stylex.props(styles.slide, i === shown && styles.slideShown)}
             >
-              <Image
-                alt=""
-                fill
-                sizes="25vw"
-                src={src}
-                {...stylex.props(
-                  styles.backdrop,
-                  wide && styles.backdropWide,
-                  tall && styles.backdropTall
-                )}
-              />
-              <Image
-                alt=""
-                fill
-                placeholder="blur"
-                quality={85}
-                sizes={wide ? "100vw" : "(orientation: portrait) 100vw, 75vh"}
-                src={src}
-                {...stylex.props(
-                  styles.photo,
-                  wide && styles.photoWide,
-                  tall && styles.photoTall
-                )}
-              />
+              {wide ? (
+                <>
+                  <Image
+                    alt=""
+                    fill
+                    placeholder="blur"
+                    quality={85}
+                    sizes="100vw"
+                    src={src}
+                    {...stylex.props(styles.photo)}
+                  />
+                  <span {...stylex.props(styles.shade)} />
+                </>
+              ) : (
+                <div {...stylex.props(styles.panel(ratio))}>
+                  <Image
+                    alt=""
+                    fill
+                    placeholder="blur"
+                    quality={85}
+                    sizes="58vw"
+                    src={src}
+                    {...stylex.props(styles.photo)}
+                  />
+                </div>
+              )}
             </div>
           );
         })}
-        <span {...stylex.props(styles.shade)} />
         <div {...stylex.props(styles.dock)}>
           <TripMap
             compact
@@ -288,6 +282,8 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
       <ol ref={list} {...stylex.props(styles.chapters)}>
         {stops.map((stop, i) => {
           const [main, second] = stop.photos;
+          const ratio = main.src.width / main.src.height;
+          const over = ratio >= 1.4;
 
           return (
             <li id={stop.id} key={stop.id} {...stylex.props(styles.chapter)}>
@@ -298,18 +294,25 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
                 src={main.src}
                 {...stylex.props(styles.inline)}
               />
-              <article data-reveal {...stylex.props(styles.card)}>
-                <div {...stylex.props(styles.copy)}>
-                  <div {...stylex.props(styles.head)}>
-                    <span aria-hidden="true" {...stylex.props(styles.number)}>
-                      {i + 1}
-                    </span>
-                    <p {...stylex.props(styles.when)}>{stop.when}</p>
-                  </div>
-                  <h2 {...stylex.props(styles.place)}>{stop.place}</h2>
-                  <p {...stylex.props(styles.text)}>{stop.text}</p>
-                  <p {...stylex.props(shared.srOnly)}>{main.alt}</p>
-                </div>
+              <article
+                data-reveal
+                {...stylex.props(
+                  styles.copy,
+                  over ? styles.copyOver : styles.copyBeside(panelWidth(ratio))
+                )}
+              >
+                <p
+                  aria-hidden="true"
+                  {...stylex.props(styles.numeral, over && styles.numeralOver)}
+                >
+                  {String(i + 1).padStart(2, "0")}
+                </p>
+                <p {...stylex.props(styles.when, over && styles.whenOver)}>
+                  {stop.when}
+                </p>
+                <h2 {...stylex.props(styles.place)}>{stop.place}</h2>
+                <p {...stylex.props(styles.text)}>{stop.text}</p>
+                <p {...stylex.props(shared.srOnly)}>{main.alt}</p>
                 {second !== undefined && (
                   <div {...stylex.props(styles.print)}>
                     <Image
