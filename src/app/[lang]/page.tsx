@@ -23,6 +23,7 @@ import windyRock from "@/assets/photos/windy-rock.jpg";
 import noteShot from "@/assets/shots/note.jpg";
 import reversiShot from "@/assets/shots/reversi.jpg";
 import typingShot from "@/assets/shots/typing.jpg";
+import tekapoStars from "@/assets/trip/tekapo-stars.jpg";
 import { Clock } from "@/components/clock";
 import { Arrow } from "@/components/icons";
 import { JourneyMap } from "@/components/journey-map";
@@ -514,6 +515,13 @@ const Home = async ({ params }: PageProps<"/[lang]">) => {
     {
       caption: t("photos.captions.windyRock", "A very windy afternoon"),
       src: windyRock,
+    },
+    {
+      caption: t(
+        "photos.captions.tekapo",
+        "The Church of the Good Shepherd under the stars, Lake Tekapo"
+      ),
+      src: tekapoStars,
     },
     {
       caption: t(

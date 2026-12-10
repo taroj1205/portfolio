@@ -9,7 +9,7 @@ import oamaruHarbour from "@/assets/trip/oamaru-harbour.jpg";
 import oamaruSteampunk from "@/assets/trip/oamaru-steampunk.jpg";
 import pukakiAoraki from "@/assets/trip/pukaki-aoraki.jpg";
 import pukakiBench from "@/assets/trip/pukaki-bench.jpg";
-import tekapoChurch from "@/assets/trip/tekapo-church.jpg";
+import tekapoSky from "@/assets/trip/tekapo-sky.jpg";
 import tekapoStars from "@/assets/trip/tekapo-stars.jpg";
 import type { Locale, getTranslator } from "@/lib/i18n";
 import { region } from "@/lib/south-island";
@@ -135,8 +135,11 @@ export const tripStops = (t: ReturnType<typeof getTranslator>): Stop[] => [
         src: tekapoStars,
       },
       {
-        alt: t("trip.photos.church", "The church and its stone steps at night"),
-        src: tekapoChurch,
+        alt: t(
+          "trip.photos.sky",
+          "A sky full of stars above old fence posts on the hill"
+        ),
+        src: tekapoSky,
       },
     ],
     pin: "tekapo",
