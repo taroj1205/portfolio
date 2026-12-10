@@ -59,16 +59,23 @@ const QUIT = 400;
 const OFFSET = 70;
 const KEY_REACH = 90;
 
-const ARROWS = {
+const DIRECTIONS = {
   ArrowDown: { x: 0, y: -1 },
   ArrowLeft: { x: -1, y: 0 },
   ArrowRight: { x: 1, y: 0 },
   ArrowUp: { x: 0, y: 1 },
+  KeyA: { x: -1, y: 0 },
+  KeyD: { x: 1, y: 0 },
+  KeyS: { x: 0, y: -1 },
+  KeyW: { x: 0, y: 1 },
 } satisfies Record<string, Point>;
 
-type Arrow = keyof typeof ARROWS;
+type Direction = keyof typeof DIRECTIONS;
 
-const isArrow = (key: string): key is Arrow => key in ARROWS;
+const isDirection = (code: string): code is Direction => code in DIRECTIONS;
+
+const shortcut = (event: KeyboardEvent) =>
+  event.ctrlKey || event.metaKey || event.altKey;
 
 const freshRun = (): Run => ({
   fallen: 0,
@@ -103,7 +110,7 @@ export const startSession = (canvas: HTMLCanvasElement, on: Listeners) => {
   let run = freshRun();
   let active: number | null = null;
   let offset: Point = { x: 0, y: 0 };
-  let keys = new Set<Arrow>();
+  let keys = new Set<Direction>();
   let ending: { at: number; value: Ending } | null = null;
   let shown = "";
   let previous = performance.now();
@@ -296,7 +303,14 @@ export const startSession = (canvas: HTMLCanvasElement, on: Listeners) => {
   };
 
   const keydown = (event: KeyboardEvent) => {
-    if (typing(event) || !isArrow(event.key) || phase === "done") {
+    const { code } = event;
+
+    if (
+      typing(event) ||
+      shortcut(event) ||
+      !isDirection(code) ||
+      phase === "done"
+    ) {
       return;
     }
 
@@ -312,17 +326,17 @@ export const startSession = (canvas: HTMLCanvasElement, on: Listeners) => {
       hold(cat, older(cat));
     }
 
-    keys = new Set([...keys, event.key]);
+    keys = new Set([...keys, code]);
   };
 
   const keyup = (event: KeyboardEvent) => {
-    const { key } = event;
+    const { code } = event;
 
-    if (!isArrow(key) || !keys.has(key)) {
+    if (!isDirection(code) || !keys.has(code)) {
       return;
     }
 
-    keys = new Set([...keys].filter((each) => each !== key));
+    keys = new Set([...keys].filter((each) => each !== code));
 
     if (keys.size === 0 && active === null && phase === "climbing") {
       react(release(cat), event.timeStamp);
@@ -337,8 +351,8 @@ export const startSession = (canvas: HTMLCanvasElement, on: Listeners) => {
     const way = { x: 0, y: 0 };
 
     for (const key of keys) {
-      way.x += ARROWS[key].x;
-      way.y += ARROWS[key].y;
+      way.x += DIRECTIONS[key].x;
+      way.y += DIRECTIONS[key].y;
     }
 
     const length = Math.hypot(way.x, way.y) || 1;
