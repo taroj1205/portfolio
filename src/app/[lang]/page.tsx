@@ -17,13 +17,13 @@ import sandstone from "@/assets/photos/sandstone-cliff.jpg";
 import skyTower from "@/assets/photos/sky-tower.jpg";
 import sunsetBark from "@/assets/photos/sunset-bark.jpg";
 import sunsetWide from "@/assets/photos/sunset-wide.jpg";
+import tekapoChurch from "@/assets/photos/tekapo-church.jpg";
 import waiheke from "@/assets/photos/waiheke-wine.jpg";
 import westCoast from "@/assets/photos/west-coast-cliffs.jpg";
 import windyRock from "@/assets/photos/windy-rock.jpg";
 import noteShot from "@/assets/shots/note.jpg";
 import reversiShot from "@/assets/shots/reversi.jpg";
 import typingShot from "@/assets/shots/typing.jpg";
-import tekapoStars from "@/assets/trip/tekapo-stars.jpg";
 import { Clock } from "@/components/clock";
 import { Arrow } from "@/components/icons";
 import { JourneyMap } from "@/components/journey-map";
@@ -521,7 +521,7 @@ const Home = async ({ params }: PageProps<"/[lang]">) => {
         "photos.captions.tekapo",
         "The Church of the Good Shepherd under the stars, Lake Tekapo"
       ),
-      src: tekapoStars,
+      src: tekapoChurch,
     },
     {
       caption: t(
