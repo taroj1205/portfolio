@@ -10,6 +10,7 @@ import { Reveal } from "@/components/reveal";
 import { Scroll } from "@/components/scroll";
 import { SiteNav } from "@/components/site-nav";
 import { getTranslator, intlLocale, isLocale } from "@/lib/i18n";
+import { siteUrl } from "@/lib/site";
 import { shared } from "@/styles/shared";
 
 import { color, media } from "../../styles/tokens.stylex";
@@ -46,6 +47,7 @@ export const generateMetadata = async ({
   return {
     alternates: { languages: { en: "/", ja: "/ja", "x-default": "/" } },
     description,
+    metadataBase: siteUrl,
     openGraph: {
       description,
       locale: intlLocale(lang).replace("-", "_"),

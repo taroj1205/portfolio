@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { loadGoogleFont } from "@/lib/google-font";
 import { getTranslator, isLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
+import { siteUrl } from "@/lib/site";
 
 interface Props {
   params: Promise<{ lang: string }>;
@@ -65,7 +66,7 @@ const Image = async ({ params }: Props) => {
   const fontSize = ja ? 92 : 112;
   const words = name.split(" ");
   const marked = words.pop() ?? name;
-  const footer = `${place} · taroj1205.poyo.jp`;
+  const footer = `${place} · ${siteUrl.host}`;
   const family = ja ? "Noto+Sans+JP" : "Mona+Sans";
 
   const [heading, body, ...shots] = await Promise.all([
