@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
       "/games/kingyo/art/:layer",
       "/games/kakigori/art/:layer",
       "/games/kadouchi/art/:layer",
+      "/games/shakutori/art/:layer",
     ].map((source) => ({ headers: daily, source }));
   },
   rewrites() {
