@@ -32,6 +32,8 @@ const darkness = "calc(var(--dusk) * 100%)";
 const live =
   "@media (prefers-reduced-motion: no-preference) and (scripting: enabled)";
 
+const stacked = "@media (max-width: 800px), (scripting: none)";
+
 const curtain = stylex.keyframes({
   from: { clipPath: "inset(100% 0 0 0)" },
   to: { clipPath: "inset(0 0 0 0)" },
@@ -62,52 +64,52 @@ const panelWidth = (ratio: number) => `min(58vw, 100svh * ${ratio})`;
 const styles = stylex.create({
   chapter: {
     alignItems: "center",
-    display: { default: "flex", [media.tablet]: "block" },
-    minHeight: { default: "160svh", [media.tablet]: 0 },
-    paddingBlock: { default: "20svh", [media.tablet]: "1.5rem 3rem" },
+    display: { default: "flex", [stacked]: "block" },
+    minHeight: { default: "160svh", [stacked]: 0 },
+    paddingBlock: { default: "20svh", [stacked]: "1.5rem 3rem" },
     paddingInline: size.gutter,
   },
   chapters: {
-    marginTop: { default: "-100svh", [media.tablet]: 0 },
-    paddingTop: { default: null, [media.tablet]: "1rem" },
+    marginTop: { default: "-100svh", [stacked]: 0 },
+    paddingTop: { default: null, [stacked]: "1rem" },
     position: "relative",
-    zIndex: { default: 1, [media.tablet]: "auto" },
+    zIndex: { default: 1, [stacked]: "auto" },
   },
   copy: {
     ...fade,
     color: color.ink,
     maxWidth: "34rem",
-    paddingTop: { default: null, [media.tablet]: "1.25rem" },
+    paddingTop: { default: null, [stacked]: "1.25rem" },
     transitionProperty: "color",
   },
   copyBeside: (width: string) => ({
     maxWidth: {
       default: `min(34rem, 100vw - ${width} - 2 * ${size.gutter} - 2rem)`,
-      [media.tablet]: "34rem",
+      [stacked]: "34rem",
     },
   }),
   copyOver: {
-    "--muted-opacity": { default: "0.92", [media.tablet]: "0.8" },
-    color: { default: "#fff", [media.tablet]: color.ink },
+    "--muted-opacity": { default: "0.92", [stacked]: "0.8" },
+    color: { default: "#fff", [stacked]: color.ink },
     textShadow: {
       default: "0 2px 24px rgb(0 0 0 / 0.35)",
-      [media.tablet]: "none",
+      [stacked]: "none",
     },
   },
   dock: {
-    bottom: { default: "2rem", [media.tablet]: "auto" },
+    bottom: { default: "2rem", [stacked]: "auto" },
     position: "absolute",
-    right: { default: size.gutter, [media.tablet]: "0.75rem" },
-    top: { default: "auto", [media.tablet]: "0.75rem" },
+    right: { default: size.gutter, [stacked]: "0.75rem" },
+    top: { default: "auto", [stacked]: "0.75rem" },
     width: {
       default: "clamp(16rem, 22vw, 22rem)",
-      [media.tablet]: "min(48vw, 15rem)",
+      [stacked]: "min(48vw, 15rem)",
     },
   },
   inline: {
     animationName: { default: null, [live]: open },
     borderRadius: 20,
-    display: { default: "none", [media.tablet]: "block" },
+    display: { default: "none", [stacked]: "block" },
     height: "auto",
     width: "100%",
   },
@@ -132,7 +134,7 @@ const styles = stylex.create({
   numeralOver: {
     color: {
       default: "rgb(255 255 255 / 0.35)",
-      [media.tablet]: color.line,
+      [stacked]: color.line,
     },
   },
   panel: (ratio: number) => ({
@@ -177,7 +179,7 @@ const styles = stylex.create({
     position: "absolute",
   },
   slide: {
-    display: { default: "block", [media.tablet]: "none" },
+    display: { default: "block", [stacked]: "none" },
     inset: 0,
     opacity: { default: 0, [live]: 1 },
     position: "absolute",
@@ -194,11 +196,11 @@ const styles = stylex.create({
     opacity: 1,
   },
   stage: {
-    height: { default: "100svh", [media.tablet]: 0 },
-    overflow: { default: "hidden", [media.tablet]: "visible" },
+    height: { default: "100svh", [stacked]: 0 },
+    overflow: { default: "hidden", [stacked]: "visible" },
     position: "sticky",
     top: 0,
-    zIndex: { default: null, [media.tablet]: 2 },
+    zIndex: { default: null, [stacked]: 2 },
   },
   text: {
     ...fade,
@@ -223,7 +225,7 @@ const styles = stylex.create({
   whenOver: {
     color: {
       default: "#ffb3a3",
-      [media.tablet]: `color-mix(in oklab, #a8301e, #ff8f78 ${darkness})`,
+      [stacked]: `color-mix(in oklab, #a8301e, #ff8f78 ${darkness})`,
     },
   },
 });
