@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 const settle = "cubic-bezier(0.23, 1, 0.32, 1)";
 const drawer = "cubic-bezier(0.32, 0.72, 0, 1)";
+const pen = "cubic-bezier(0.55, 0, 0.15, 1)";
 
 const prepare = (el: HTMLElement) => {
   if (el.dataset.reveal === "words") {
@@ -28,6 +29,26 @@ const prepare = (el: HTMLElement) => {
         { delay: i * 45, duration: 550, easing: settle, fill: "backwards" }
       )
     );
+  }
+
+  if (el.dataset.reveal === "sign") {
+    const strokes = [...el.querySelectorAll("path")];
+    const lengths = strokes.map((stroke) => stroke.getTotalLength());
+    const total = lengths.reduce((sum, length) => sum + length, 0);
+    let delay = 0;
+
+    return strokes.map((stroke, i) => {
+      const duration = (1100 * (lengths[i] ?? 0)) / total;
+
+      const animation = stroke.animate(
+        [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+        { delay, duration, easing: pen, fill: "backwards" }
+      );
+
+      delay += duration + 40;
+
+      return animation;
+    });
   }
 
   if (el.dataset.reveal !== "wipe") {
