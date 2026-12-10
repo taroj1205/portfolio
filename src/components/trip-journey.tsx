@@ -24,12 +24,23 @@ const dusk = "clamp(0, var(--scroll-0, 0) - var(--scroll-1, 0), 1)";
 const darkness = "calc(var(--dusk) * 100%)";
 const portrait = "@media (orientation: portrait)";
 
+const leave = stylex.keyframes({
+  to: { opacity: 0, translate: "0 -1.5rem" },
+});
+
 const styles = stylex.create({
   card: {
+    alignItems: "center",
+    animationName: {
+      default: null,
+      [media.tablet]: { default: null, [media.motion]: leave },
+    },
     backdropFilter: "blur(18px) saturate(1.3)",
     backgroundColor: `color-mix(in oklab, rgb(255 255 255 / 0.84), rgb(14 20 42 / 0.78) ${darkness})`,
     borderRadius: 24,
     boxShadow: shadow.lift,
+    display: { default: "block", [media.tablet]: "flex" },
+    gap: "1rem",
     maxWidth: "27rem",
     padding: "clamp(1.25rem, 3vw, 1.75rem)",
     width: "100%",
@@ -37,7 +48,7 @@ const styles = stylex.create({
   chapter: {
     alignItems: { default: "center", [media.tablet]: "flex-end" },
     display: "flex",
-    minHeight: "160svh",
+    minHeight: { default: "160svh", [media.tablet]: "130svh" },
     paddingBlock: { default: "20svh", [media.tablet]: "0 7rem" },
     paddingInline: size.gutter,
   },
@@ -81,16 +92,29 @@ const styles = stylex.create({
     width: "2rem",
   },
   backdrop: {
-    display: { default: "block", [portrait]: "none" },
     filter: "blur(40px) saturate(1.15) brightness(0.62)",
     objectFit: "cover",
     scale: 1.15,
   },
+  backdropTall: {
+    display: { default: "block", [portrait]: "none" },
+  },
+  backdropWide: {
+    display: { default: "none", [portrait]: "block" },
+  },
+  copy: {
+    flexGrow: 1,
+    minWidth: 0,
+  },
   photo: {
-    objectFit: "cover",
+    objectFit: "contain",
+    objectPosition: { default: "50% 50%", [portrait]: "50% 32%" },
   },
   photoTall: {
     objectFit: { default: "contain", [portrait]: "cover" },
+  },
+  photoWide: {
+    objectFit: { default: "cover", [portrait]: "contain" },
   },
   slide: {
     inset: 0,
@@ -104,7 +128,10 @@ const styles = stylex.create({
     opacity: 1,
   },
   place: {
-    fontSize: "clamp(1.75rem, 3.4vw, 2.5rem)",
+    fontSize: {
+      default: "clamp(1.75rem, 3.4vw, 2.5rem)",
+      [media.tablet]: "1.5rem",
+    },
     letterSpacing: "-0.035em",
     lineHeight: 1.05,
     marginTop: "0.85rem",
@@ -112,10 +139,11 @@ const styles = stylex.create({
   print: {
     backgroundColor: "#fff",
     boxShadow: "0 18px 40px -18px rgb(0 0 0 / 0.55)",
-    marginTop: "1.25rem",
-    padding: 6,
-    rotate: "-3deg",
-    width: { default: "min(62%, 15rem)", [media.tablet]: "min(44%, 11rem)" },
+    flexShrink: 0,
+    marginTop: { default: "1.25rem", [media.tablet]: 0 },
+    padding: { default: 6, [media.tablet]: 4 },
+    rotate: { default: "-3deg", [media.tablet]: "3deg" },
+    width: { default: "min(62%, 15rem)", [media.tablet]: "26vw" },
   },
   printImage: {
     display: "block",
@@ -190,30 +218,38 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
       <div aria-hidden="true" {...stylex.props(styles.stage)}>
         {stops.map((stop, i) => {
           const [{ src }] = stop.photos;
-          const tall = src.width / src.height < 1.4;
+          const ratio = src.width / src.height;
+          const wide = ratio >= 1.4;
+          const tall = ratio <= 0.7;
 
           return (
             <div
               key={stop.id}
               {...stylex.props(styles.slide, i === shown && styles.slideShown)}
             >
-              {tall && (
-                <Image
-                  alt=""
-                  fill
-                  sizes="25vw"
-                  src={src}
-                  {...stylex.props(styles.backdrop)}
-                />
-              )}
+              <Image
+                alt=""
+                fill
+                sizes="25vw"
+                src={src}
+                {...stylex.props(
+                  styles.backdrop,
+                  wide && styles.backdropWide,
+                  tall && styles.backdropTall
+                )}
+              />
               <Image
                 alt=""
                 fill
                 placeholder="blur"
                 quality={85}
-                sizes={tall ? "(orientation: portrait) 100vw, 75vh" : "100vw"}
+                sizes={wide ? "100vw" : "(orientation: portrait) 100vw, 75vh"}
                 src={src}
-                {...stylex.props(styles.photo, tall && styles.photoTall)}
+                {...stylex.props(
+                  styles.photo,
+                  wide && styles.photoWide,
+                  tall && styles.photoTall
+                )}
               />
             </div>
           );
@@ -236,16 +272,22 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
 
           return (
             <li id={stop.id} key={stop.id} {...stylex.props(styles.chapter)}>
-              <article data-reveal {...stylex.props(styles.card)}>
-                <div {...stylex.props(styles.head)}>
-                  <span aria-hidden="true" {...stylex.props(styles.number)}>
-                    {i + 1}
-                  </span>
-                  <p {...stylex.props(styles.when)}>{stop.when}</p>
+              <article
+                data-reveal
+                data-scroll="exit -60% exit 10%"
+                {...stylex.props(shared.scrub, styles.card)}
+              >
+                <div {...stylex.props(styles.copy)}>
+                  <div {...stylex.props(styles.head)}>
+                    <span aria-hidden="true" {...stylex.props(styles.number)}>
+                      {i + 1}
+                    </span>
+                    <p {...stylex.props(styles.when)}>{stop.when}</p>
+                  </div>
+                  <h2 {...stylex.props(styles.place)}>{stop.place}</h2>
+                  <p {...stylex.props(styles.text)}>{stop.text}</p>
+                  <p {...stylex.props(shared.srOnly)}>{main.alt}</p>
                 </div>
-                <h2 {...stylex.props(styles.place)}>{stop.place}</h2>
-                <p {...stylex.props(styles.text)}>{stop.text}</p>
-                <p {...stylex.props(shared.srOnly)}>{main.alt}</p>
                 {second !== undefined && (
                   <div {...stylex.props(styles.print)}>
                     <Image

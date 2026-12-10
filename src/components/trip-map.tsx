@@ -342,7 +342,7 @@ export const TripMap = ({
                   ))}
                 </span>
               )}
-              {name(key)}
+              {compact ? name(key)?.split(/\s*[/／]\s*/u)[0] : name(key)}
             </span>
           </span>
         );
