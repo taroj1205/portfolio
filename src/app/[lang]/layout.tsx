@@ -9,7 +9,7 @@ import { Pointer } from "@/components/pointer";
 import { Reveal } from "@/components/reveal";
 import { Scroll } from "@/components/scroll";
 import { SiteNav } from "@/components/site-nav";
-import { getTranslator, isLocale } from "@/lib/i18n";
+import { getTranslator, intlLocale, isLocale } from "@/lib/i18n";
 import { shared } from "@/styles/shared";
 
 import { color, media } from "../../styles/tokens.stylex";
@@ -36,14 +36,25 @@ export const generateMetadata = async ({
   }
 
   const t = getTranslator(lang);
+  const title = "Shintaro Jokagi";
+
+  const description = t(
+    "metadata.description",
+    "Shintaro Jokagi studies Computer Science and IT Management at the University of Auckland, works as a software engineer at Hazumi, helps maintain Yamada UI and the Zen Browser website, and takes a lot of photos of the coast."
+  );
 
   return {
     alternates: { languages: { en: "/", ja: "/ja", "x-default": "/" } },
-    description: t(
-      "metadata.description",
-      "Shintaro Jokagi studies Computer Science and IT Management at the University of Auckland, works as a software engineer at Hazumi, helps maintain Yamada UI and the Zen Browser website, and takes a lot of photos of the coast."
-    ),
-    title: "Shintaro Jokagi",
+    description,
+    openGraph: {
+      description,
+      locale: intlLocale(lang).replace("-", "_"),
+      siteName: title,
+      title,
+      type: "website",
+    },
+    title,
+    twitter: { card: "summary_large_image", description, title },
   };
 };
 
