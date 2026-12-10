@@ -9,6 +9,7 @@ import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
 import { tripStops } from "@/lib/trip";
 import { tripNight } from "@/lib/trip-night";
+import { useInView } from "@/lib/use-in-view";
 import { night, shared } from "@/styles/shared";
 
 import {
@@ -73,7 +74,7 @@ const styles = stylex.create({
     marginTop: { default: "-100svh", [stacked]: 0 },
     paddingTop: { default: null, [stacked]: "1rem" },
     position: "relative",
-    zIndex: { default: 1, [stacked]: "auto" },
+    zIndex: 1,
   },
   copy: {
     ...fade,
@@ -97,14 +98,16 @@ const styles = stylex.create({
     },
   },
   dock: {
-    bottom: { default: "2rem", [stacked]: "auto" },
+    bottom: "2rem",
+    display: { default: "block", [stacked]: "none" },
     position: "absolute",
-    right: { default: size.gutter, [stacked]: "0.75rem" },
-    top: { default: "auto", [stacked]: "0.75rem" },
-    width: {
-      default: "clamp(16rem, 22vw, 22rem)",
-      [stacked]: "min(48vw, 15rem)",
-    },
+    right: size.gutter,
+    width: "clamp(16rem, 22vw, 22rem)",
+  },
+  overview: {
+    display: { default: "none", [stacked]: "block" },
+    paddingInline: size.gutter,
+    paddingTop: "2rem",
   },
   inline: {
     animationName: { default: null, [live]: open },
@@ -179,7 +182,6 @@ const styles = stylex.create({
     position: "absolute",
   },
   slide: {
-    display: { default: "block", [stacked]: "none" },
     inset: 0,
     opacity: { default: 0, [live]: 1 },
     position: "absolute",
@@ -196,11 +198,11 @@ const styles = stylex.create({
     opacity: 1,
   },
   stage: {
-    height: { default: "100svh", [stacked]: 0 },
-    overflow: { default: "hidden", [stacked]: "visible" },
+    display: { default: "block", [stacked]: "none" },
+    height: "100svh",
+    overflow: "hidden",
     position: "sticky",
     top: 0,
-    zIndex: { default: null, [stacked]: 2 },
   },
   text: {
     ...fade,
@@ -233,6 +235,7 @@ const styles = stylex.create({
 export const TripJourney = ({ locale }: { locale: Locale }) => {
   const stops = tripStops(getTranslator(locale));
   const list = useRef<HTMLOListElement>(null);
+  const [overview, seen] = useInView<HTMLDivElement>();
   const [active, setActive] = useState(-1);
 
   useEffect(() => {
@@ -327,6 +330,15 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
             stops={stops}
           />
         </div>
+      </div>
+
+      <div ref={overview} {...stylex.props(styles.overview)}>
+        <TripMap
+          drawn={seen ? stops.length - 1 : -1}
+          locale={locale}
+          stops={stops}
+          sweep
+        />
       </div>
 
       <ol ref={list} {...stylex.props(styles.chapters)}>
