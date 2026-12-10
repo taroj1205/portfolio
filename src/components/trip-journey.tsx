@@ -20,7 +20,13 @@ import {
   size,
 } from "../styles/tokens.stylex";
 
-const dusk = "clamp(0, var(--scroll-0, 0) - var(--scroll-1, 0), 1)";
+const glow = "clamp(0, var(--scroll-0, 0) - var(--scroll-1, 0), 1)";
+
+const fade = {
+  transitionDuration: "700ms",
+  transitionTimingFunction: ease.out,
+};
+
 const darkness = "calc(var(--dusk) * 100%)";
 const portrait = "@media (orientation: portrait)";
 
@@ -38,6 +44,8 @@ const styles = stylex.create({
     maxWidth: "27rem",
     padding: "clamp(1.25rem, 3vw, 1.75rem)",
     position: "relative",
+    ...fade,
+    transitionProperty: "background-color",
     width: { default: "100%", [media.tablet]: "auto" },
   },
   chapter: {
@@ -75,9 +83,12 @@ const styles = stylex.create({
     gap: "0.75rem",
   },
   journey: {
-    "--dusk": dusk,
+    "--dusk": "round(var(--glow))",
+    "--glow": glow,
+    ...fade,
     backgroundColor: { default: null, [media.tablet]: color.paper },
     color: color.ink,
+    transitionProperty: "background-color, color",
     position: "relative",
   },
   number: {
@@ -156,7 +167,7 @@ const styles = stylex.create({
   },
   shade: {
     backgroundImage:
-      "linear-gradient(90deg, rgb(8 10 20 / calc(0.35 + var(--dusk) * 0.3)), transparent 60%)",
+      "linear-gradient(90deg, rgb(8 10 20 / calc(0.35 + var(--glow) * 0.3)), transparent 60%)",
     display: { default: "block", [media.tablet]: "none" },
     inset: 0,
     position: "absolute",
@@ -170,11 +181,15 @@ const styles = stylex.create({
     zIndex: { default: null, [media.tablet]: 2 },
   },
   text: {
+    ...fade,
     color: color.muted,
+    transitionProperty: "color",
     fontSize: "1.0625rem",
     marginTop: "0.4rem",
   },
   when: {
+    ...fade,
+    transitionProperty: "color",
     color: `color-mix(in oklab, #a8301e, #ff8f78 ${darkness})`,
     fontSize: "0.8125rem",
     fontWeight: 650,

@@ -17,6 +17,12 @@ const [east, south] = island.project(region.bounds.east, region.bounds.south);
 
 const darkness = "calc(var(--dusk, 0) * 100%)";
 
+const fade = {
+  transitionDuration: "700ms",
+  transitionProperty: "fill, stroke, background-color",
+  transitionTimingFunction: ease.out,
+};
+
 const styles = stylex.create({
   at: (left: string, top: string) => ({ left, top }),
   chip: {
@@ -81,6 +87,7 @@ const styles = stylex.create({
     scale: { default: null, [media.motion]: 1.4 },
   },
   frame: {
+    ...fade,
     backgroundColor: `color-mix(in oklab, #e7ecf5, #0c1430 ${darkness})`,
     borderRadius: 28,
     boxShadow: shadow.soft,
@@ -88,6 +95,7 @@ const styles = stylex.create({
     position: "relative",
   },
   inset: {
+    ...fade,
     fill: `color-mix(in oklab, #f5f1ea, #26324f ${darkness})`,
     stroke: `color-mix(in oklab, #d9cfc0, #3a4766 ${darkness})`,
     strokeWidth: 0.75,
@@ -98,9 +106,11 @@ const styles = stylex.create({
     strokeWidth: 1.5,
   },
   insetFrame: {
+    ...fade,
     fill: `color-mix(in oklab, rgb(255 255 255 / 0.55), rgb(12 20 48 / 0.6) ${darkness})`,
   },
   label: {
+    ...fade,
     fill: `color-mix(in oklab, #8a96ad, #7d8bb0 ${darkness})`,
     fontFamily: font.display,
     fontSize: 13,
@@ -108,18 +118,22 @@ const styles = stylex.create({
     letterSpacing: "0.04em",
   },
   labelLake: {
+    ...fade,
     fill: `color-mix(in oklab, #3f8aa3, #7fc6d8 ${darkness})`,
   },
   labelRange: {
+    ...fade,
     fill: `color-mix(in oklab, #a89d8c, #6f7a96 ${darkness})`,
     fontStyle: "normal",
     fontWeight: 650,
     letterSpacing: "0.32em",
   },
   lakes: {
+    ...fade,
     fill: `color-mix(in oklab, #7fc6d8, #2b5f7d ${darkness})`,
   },
   land: {
+    ...fade,
     fill: `color-mix(in oklab, #f5f1ea, #1b2540 ${darkness})`,
     stroke: `color-mix(in oklab, #d9cfc0, #2c3858 ${darkness})`,
     strokeLinejoin: "round",
