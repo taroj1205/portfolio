@@ -24,38 +24,40 @@ const dusk = "clamp(0, var(--scroll-0, 0) - var(--scroll-1, 0), 1)";
 const darkness = "calc(var(--dusk) * 100%)";
 const portrait = "@media (orientation: portrait)";
 
-const leave = stylex.keyframes({
-  to: { opacity: 0, translate: "0 -1.5rem" },
-});
-
 const styles = stylex.create({
   card: {
     alignItems: "center",
-    animationName: {
-      default: null,
-      [media.tablet]: { default: null, [media.motion]: leave },
-    },
     backdropFilter: "blur(18px) saturate(1.3)",
     backgroundColor: `color-mix(in oklab, rgb(255 255 255 / 0.84), rgb(14 20 42 / 0.78) ${darkness})`,
     borderRadius: 24,
     boxShadow: shadow.lift,
     display: { default: "block", [media.tablet]: "flex" },
     gap: "1rem",
+    marginInline: { default: null, [media.tablet]: "0.75rem" },
+    marginTop: { default: null, [media.tablet]: "-2.5rem" },
     maxWidth: "27rem",
     padding: "clamp(1.25rem, 3vw, 1.75rem)",
-    width: "100%",
+    position: "relative",
+    width: { default: "100%", [media.tablet]: "auto" },
   },
   chapter: {
-    alignItems: { default: "center", [media.tablet]: "flex-end" },
-    display: "flex",
-    minHeight: { default: "160svh", [media.tablet]: "130svh" },
-    paddingBlock: { default: "20svh", [media.tablet]: "0 7rem" },
+    alignItems: "center",
+    display: { default: "flex", [media.tablet]: "block" },
+    minHeight: { default: "160svh", [media.tablet]: 0 },
+    paddingBlock: { default: "20svh", [media.tablet]: "1.5rem 2.5rem" },
     paddingInline: size.gutter,
   },
   chapters: {
-    marginTop: "-100svh",
+    marginTop: { default: "-100svh", [media.tablet]: 0 },
+    paddingTop: { default: null, [media.tablet]: "1rem" },
     position: "relative",
-    zIndex: 1,
+    zIndex: { default: 1, [media.tablet]: "auto" },
+  },
+  inline: {
+    borderRadius: 20,
+    display: { default: "none", [media.tablet]: "block" },
+    height: "auto",
+    width: "100%",
   },
   dock: {
     position: "absolute",
@@ -74,6 +76,7 @@ const styles = stylex.create({
   },
   journey: {
     "--dusk": dusk,
+    backgroundColor: { default: null, [media.tablet]: color.paper },
     color: color.ink,
     position: "relative",
   },
@@ -117,6 +120,7 @@ const styles = stylex.create({
     objectFit: { default: "cover", [portrait]: "contain" },
   },
   slide: {
+    display: { default: "block", [media.tablet]: "none" },
     inset: 0,
     opacity: 0,
     position: "absolute",
@@ -151,19 +155,19 @@ const styles = stylex.create({
     width: "100%",
   },
   shade: {
-    backgroundImage: {
-      default: `linear-gradient(90deg, rgb(8 10 20 / calc(0.35 + var(--dusk) * 0.3)), transparent 60%)`,
-      [media.tablet]: `linear-gradient(transparent 45%, rgb(8 10 20 / calc(0.35 + var(--dusk) * 0.3)))`,
-    },
+    backgroundImage:
+      "linear-gradient(90deg, rgb(8 10 20 / calc(0.35 + var(--dusk) * 0.3)), transparent 60%)",
+    display: { default: "block", [media.tablet]: "none" },
     inset: 0,
     position: "absolute",
   },
   stage: {
-    backgroundColor: "#0b0f1d",
-    height: "100svh",
-    overflow: "hidden",
+    backgroundColor: { default: "#0b0f1d", [media.tablet]: "transparent" },
+    height: { default: "100svh", [media.tablet]: 0 },
+    overflow: { default: "hidden", [media.tablet]: "visible" },
     position: "sticky",
     top: 0,
+    zIndex: { default: null, [media.tablet]: 2 },
   },
   text: {
     color: color.muted,
@@ -272,11 +276,14 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
 
           return (
             <li id={stop.id} key={stop.id} {...stylex.props(styles.chapter)}>
-              <article
-                data-reveal
-                data-scroll="exit -60% exit 10%"
-                {...stylex.props(shared.scrub, styles.card)}
-              >
+              <Image
+                alt=""
+                placeholder="blur"
+                sizes="100vw"
+                src={main.src}
+                {...stylex.props(styles.inline)}
+              />
+              <article data-reveal {...stylex.props(styles.card)}>
                 <div {...stylex.props(styles.copy)}>
                   <div {...stylex.props(styles.head)}>
                     <span aria-hidden="true" {...stylex.props(styles.number)}>
