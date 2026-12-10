@@ -25,8 +25,8 @@ const drift = stylex.keyframes({
 });
 
 const bob = stylex.keyframes({
-  "0%, 100%": { translate: "0 0" },
-  "50%": { translate: "0 0.4rem" },
+  "0%, 100%": { translate: "-50% 0" },
+  "50%": { translate: "-50% 0.4rem" },
 });
 
 const styles = stylex.create({
