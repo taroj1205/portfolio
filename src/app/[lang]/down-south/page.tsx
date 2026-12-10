@@ -221,6 +221,7 @@ const DownSouth = async ({ params }: PageProps<"/[lang]/down-south">) => {
           fill
           placeholder="blur"
           preload
+          quality={85}
           sizes="100vw"
           src={pukakiBench}
           {...stylex.props(styles.heroImage)}

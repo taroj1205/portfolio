@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    qualities: [75, 85],
     remotePatterns: [{ hostname: "avatars.githubusercontent.com" }],
   },
   reactCompiler: true,

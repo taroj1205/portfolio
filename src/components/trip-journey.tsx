@@ -22,6 +22,7 @@ import {
 
 const dusk = "clamp(0, var(--scroll-0, 0) - var(--scroll-1, 0), 1)";
 const darkness = "calc(var(--dusk) * 100%)";
+const portrait = "@media (orientation: portrait)";
 
 const styles = stylex.create({
   card: {
@@ -79,17 +80,28 @@ const styles = stylex.create({
     justifyContent: "center",
     width: "2rem",
   },
+  backdrop: {
+    display: { default: "block", [portrait]: "none" },
+    filter: "blur(40px) saturate(1.15) brightness(0.62)",
+    objectFit: "cover",
+    scale: 1.15,
+  },
   photo: {
     objectFit: "cover",
-    opacity: 0,
-    scale: { default: null, [media.motion]: 1.08 },
-    transitionDuration: "900ms, 7s",
-    transitionProperty: "opacity, scale",
-    transitionTimingFunction: `${ease.out}, linear`,
   },
-  photoShown: {
+  photoTall: {
+    objectFit: { default: "contain", [portrait]: "cover" },
+  },
+  slide: {
+    inset: 0,
+    opacity: 0,
+    position: "absolute",
+    transitionDuration: "900ms",
+    transitionProperty: "opacity",
+    transitionTimingFunction: ease.out,
+  },
+  slideShown: {
     opacity: 1,
-    scale: 1,
   },
   place: {
     fontSize: "clamp(1.75rem, 3.4vw, 2.5rem)",
@@ -176,17 +188,36 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
       {...stylex.props(night, styles.journey)}
     >
       <div aria-hidden="true" {...stylex.props(styles.stage)}>
-        {stops.map((stop, i) => (
-          <Image
-            alt=""
-            fill
-            key={stop.id}
-            placeholder="blur"
-            sizes="100vw"
-            src={stop.photos[0].src}
-            {...stylex.props(styles.photo, i === shown && styles.photoShown)}
-          />
-        ))}
+        {stops.map((stop, i) => {
+          const [{ src }] = stop.photos;
+          const tall = src.width / src.height < 1.4;
+
+          return (
+            <div
+              key={stop.id}
+              {...stylex.props(styles.slide, i === shown && styles.slideShown)}
+            >
+              {tall && (
+                <Image
+                  alt=""
+                  fill
+                  sizes="25vw"
+                  src={src}
+                  {...stylex.props(styles.backdrop)}
+                />
+              )}
+              <Image
+                alt=""
+                fill
+                placeholder="blur"
+                quality={85}
+                sizes={tall ? "(orientation: portrait) 100vw, 75vh" : "100vw"}
+                src={src}
+                {...stylex.props(styles.photo, tall && styles.photoTall)}
+              />
+            </div>
+          );
+        })}
         <span {...stylex.props(styles.shade)} />
         <div {...stylex.props(styles.dock)}>
           <TripMap
