@@ -57,6 +57,7 @@ export const generateMetadata = async ({
     },
     title,
     twitter: { card: "summary_large_image", description, title },
+    verification: { google: "fAGpmLqsHJ66F82-4QYxJ_-Wrffy3-vqXbO_r_abxC8" },
   };
 };
 
