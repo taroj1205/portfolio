@@ -6,14 +6,21 @@ import { useRef } from "react";
 import { useSmooth } from "@/components/smooth";
 import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
-import { island, region } from "@/lib/south-island";
+import { newZealand, region } from "@/lib/south-island";
 import { pinOrder, pins, tripLegs } from "@/lib/trip";
 import type { Pin, Stop } from "@/lib/trip";
 
 import { color, ease, font, media, shadow } from "../styles/tokens.stylex";
 
-const [west, north] = island.project(region.bounds.west, region.bounds.north);
-const [east, south] = island.project(region.bounds.east, region.bounds.south);
+const [west, north] = newZealand.project(
+  region.bounds.west,
+  region.bounds.north
+);
+
+const [east, south] = newZealand.project(
+  region.bounds.east,
+  region.bounds.south
+);
 
 const darkness = "calc(var(--dusk, 0) * 100%)";
 
@@ -96,9 +103,17 @@ const styles = stylex.create({
   },
   inset: {
     ...fade,
-    fill: `color-mix(in oklab, #f5f1ea, #26324f ${darkness})`,
-    stroke: `color-mix(in oklab, #d9cfc0, #3a4766 ${darkness})`,
+    fill: `color-mix(in oklab, #e9dfcd, #2e3b5c ${darkness})`,
+    stroke: `color-mix(in oklab, #bfae94, #52607f ${darkness})`,
     strokeWidth: 0.75,
+  },
+  insetLabel: {
+    ...fade,
+    fill: `color-mix(in oklab, #6b655e, #a9b4cc ${darkness})`,
+    fontFamily: font.display,
+    fontSize: 10,
+    fontWeight: 650,
+    letterSpacing: "0.04em",
   },
   insetBox: {
     fill: "none",
@@ -222,7 +237,7 @@ export const TripMap = ({
       text: t("trip.map.tasman", "Tasman Sea"),
     },
     {
-      at: [470, 214],
+      at: [470, 204],
       kind: "sea",
       text: t("trip.map.pacific", "Pacific Ocean"),
     },
@@ -281,15 +296,25 @@ export const TripMap = ({
             />
           ))
         )}
-        <g transform="translate(452 226)">
+        <g transform="translate(474 222)">
           <rect
-            height={island.height + 12}
+            height={newZealand.height + 26}
             rx={10}
-            width={island.width + 12}
+            width={newZealand.width + 12}
             {...stylex.props(styles.insetFrame)}
           />
-          <g transform="translate(6 6)">
-            <path d={island.land} {...stylex.props(styles.inset)} />
+          {!compact && (
+            <text
+              textAnchor="middle"
+              x={newZealand.width / 2 + 6}
+              y={15}
+              {...stylex.props(styles.insetLabel)}
+            >
+              {t("trip.map.newZealand", "New Zealand")}
+            </text>
+          )}
+          <g transform="translate(6 20)">
+            <path d={newZealand.land} {...stylex.props(styles.inset)} />
             <rect
               height={south - north}
               width={east - west}
