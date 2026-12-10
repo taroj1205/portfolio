@@ -30,6 +30,7 @@ import { Photos } from "@/components/photos";
 import type { Photo } from "@/components/photos";
 import { Section, Title } from "@/components/section";
 import { Shot } from "@/components/shot";
+import { Signature } from "@/components/signature";
 import { Smooth } from "@/components/smooth";
 import { Work } from "@/components/work";
 import { WorkTimeline } from "@/components/work-timeline";
@@ -908,6 +909,7 @@ const Home = async ({ params }: PageProps<"/[lang]">) => {
                     "Send me a message on any of these, whether it's about a project, uni, or just to chat."
                   )}
                 </p>
+                <Signature />
               </div>
               <div {...stylex.props(styles.address)}>
                 <span aria-hidden="true" {...stylex.props(styles.stamp)}>
