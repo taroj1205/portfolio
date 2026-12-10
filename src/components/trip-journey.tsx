@@ -28,6 +28,35 @@ const fade = {
 };
 
 const darkness = "calc(var(--dusk) * 100%)";
+
+const live =
+  "@media (prefers-reduced-motion: no-preference) and (scripting: enabled)";
+
+const curtain = stylex.keyframes({
+  from: { clipPath: "inset(100% 0 0 0)" },
+  to: { clipPath: "inset(0 0 0 0)" },
+});
+
+const push = stylex.keyframes({
+  from: { scale: 1 },
+  to: { scale: 1.08 },
+});
+
+const drift = stylex.keyframes({
+  from: { translate: "0 2.5rem" },
+  to: { translate: "0 -2.5rem" },
+});
+
+const toss = stylex.keyframes({
+  from: { rotate: "-14deg", translate: "-2rem 4rem" },
+  to: { rotate: "-3deg", translate: "0 0" },
+});
+
+const open = stylex.keyframes({
+  from: { clipPath: "inset(10% 8% round 20px)" },
+  to: { clipPath: "inset(0 round 20px)" },
+});
+
 const panelWidth = (ratio: number) => `min(58vw, 100svh * ${ratio})`;
 
 const styles = stylex.create({
@@ -76,6 +105,7 @@ const styles = stylex.create({
     },
   },
   inline: {
+    animationName: { default: null, [live]: open },
     borderRadius: 20,
     display: { default: "none", [media.tablet]: "block" },
     height: "auto",
@@ -91,6 +121,7 @@ const styles = stylex.create({
     transitionProperty: "background-color, color",
   },
   numeral: {
+    animationName: { default: null, [live]: drift },
     color: color.line,
     fontFamily: font.display,
     fontSize: { default: "clamp(4.5rem, 9vw, 8rem)", [media.tablet]: "3.5rem" },
@@ -113,6 +144,7 @@ const styles = stylex.create({
     top: 0,
   }),
   photo: {
+    animationName: { default: null, [live]: push },
     objectFit: "cover",
   },
   place: {
@@ -125,6 +157,7 @@ const styles = stylex.create({
     marginTop: "0.5rem",
   },
   print: {
+    animationName: { default: null, [live]: toss },
     backgroundColor: "#fff",
     boxShadow: shadow.lift,
     marginTop: "2rem",
@@ -146,16 +179,19 @@ const styles = stylex.create({
   slide: {
     display: { default: "block", [media.tablet]: "none" },
     inset: 0,
-    opacity: 0,
+    opacity: { default: 0, [live]: 1 },
     position: "absolute",
-    transitionDuration: "900ms, 1100ms",
-    transitionProperty: "opacity, translate",
-    transitionTimingFunction: `${ease.out}, ${ease.drawer}`,
-    translate: { default: null, [media.motion]: "0 4%" },
+  },
+  slidePaper: {
+    ...fade,
+    backgroundColor: color.paper,
+    transitionProperty: "background-color",
+  },
+  slideCurtain: {
+    animationName: { default: null, [live]: curtain },
   },
   slideShown: {
     opacity: 1,
-    translate: "0 0",
   },
   stage: {
     height: { default: "100svh", [media.tablet]: 0 },
@@ -236,19 +272,29 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
 
           return (
             <div
+              data-scroll="entry 0% entry 55%"
+              data-scroll-from={stop.id}
               key={stop.id}
-              {...stylex.props(styles.slide, i === shown && styles.slideShown)}
+              {...stylex.props(
+                shared.scrub,
+                styles.slide,
+                !wide && styles.slidePaper,
+                i > 0 && styles.slideCurtain,
+                i === shown && styles.slideShown
+              )}
             >
               {wide ? (
                 <>
                   <Image
                     alt=""
+                    data-scroll="cover 0% cover 100%"
+                    data-scroll-from={stop.id}
                     fill
                     placeholder="blur"
                     quality={85}
                     sizes="100vw"
                     src={src}
-                    {...stylex.props(styles.photo)}
+                    {...stylex.props(shared.scrub, styles.photo)}
                   />
                   <span {...stylex.props(styles.shade)} />
                 </>
@@ -256,12 +302,14 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
                 <div {...stylex.props(styles.panel(ratio))}>
                   <Image
                     alt=""
+                    data-scroll="cover 0% cover 100%"
+                    data-scroll-from={stop.id}
                     fill
                     placeholder="blur"
                     quality={85}
                     sizes="58vw"
                     src={src}
-                    {...stylex.props(styles.photo)}
+                    {...stylex.props(shared.scrub, styles.photo)}
                   />
                 </div>
               )}
@@ -289,10 +337,11 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
             <li id={stop.id} key={stop.id} {...stylex.props(styles.chapter)}>
               <Image
                 alt=""
+                data-scroll="entry 0% entry 70%"
                 placeholder="blur"
                 sizes="100vw"
                 src={main.src}
-                {...stylex.props(styles.inline)}
+                {...stylex.props(shared.scrub, styles.inline)}
               />
               <article
                 data-reveal
@@ -303,7 +352,12 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
               >
                 <p
                   aria-hidden="true"
-                  {...stylex.props(styles.numeral, over && styles.numeralOver)}
+                  data-scroll="cover 0% cover 100%"
+                  {...stylex.props(
+                    shared.scrub,
+                    styles.numeral,
+                    over && styles.numeralOver
+                  )}
                 >
                   {String(i + 1).padStart(2, "0")}
                 </p>
@@ -314,7 +368,10 @@ export const TripJourney = ({ locale }: { locale: Locale }) => {
                 <p {...stylex.props(styles.text)}>{stop.text}</p>
                 <p {...stylex.props(shared.srOnly)}>{main.alt}</p>
                 {second !== undefined && (
-                  <div {...stylex.props(styles.print)}>
+                  <div
+                    data-scroll="entry 10% cover 50%"
+                    {...stylex.props(shared.scrub, styles.print)}
+                  >
                     <Image
                       alt={second.alt}
                       placeholder="blur"
