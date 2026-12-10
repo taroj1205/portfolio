@@ -42,3 +42,12 @@ Every visual element needs a job a visitor would notice it doing. Do not add dec
 
 - Do not format dates in client components. Safari's ICU writes `Sep` where Node writes `Sept`, and the mismatch breaks hydration. Format on the server, as `nameMonths` in `src/lib/format.ts` does for the chart.
 - Run WebKit and Firefox with Playwright from a scratch directory outside the repo (`bun add playwright`, then `node node_modules/playwright/cli.js install webkit firefox`).
+
+## Trip page
+
+- The South Island trip lives on its own page, `/down-south` (`src/app/[lang]/down-south`). English goes through the same kind of rewrite as `/` in `next.config.ts`. The homepage only shows `TripTeaser`, a card that links there, so the homepage doesn't get longer. Link to it with a plain `<a>`, not `Link`: `Scroll` and `Reveal` collect their elements once when the page loads.
+- `src/lib/trip.ts` holds the stops, pins and route legs, and the teaser, the page and `TripMap` all read them from there. The page keeps a sticky full-screen stage: the stop photos cross-fade behind cards that scroll past, and the compact map in the corner draws each leg as its card crosses the middle of the screen. The teaser draws the whole route once it comes into view.
+- The land and lake outlines in `src/lib/south-island.ts` come from Natural Earth 10m land and lakes, clipped, simplified and projected with the same `frame` the file exports. Pins use `region.project(lon, lat)`, so if you change the bounds, regenerate the paths with the same numbers.
+- The night at Tekapo comes from `--dusk` on the journey wrapper. `Scroll` tracks the Tekapo stop through the ranges in `src/lib/trip-night.ts`, and the `night` theme mixes every colour token by `--dusk`. The nav reads the same ranges. `data-scroll-from` takes one id per range, with the last id repeating, and a range whose source isn't on the page reads as 0, so the nav works on both pages.
+- The nav's section links point at the homepage (`/#about`, `/ja#about`), and the language switch keeps you on the same page.
+- The trip photos are exported at 2000px on the long side with no EXIF, so no GPS ends up on the site. Keep it that way when adding more.

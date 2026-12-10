@@ -2,12 +2,13 @@
 
 import * as stylex from "@stylexjs/stylex";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
 import { socials } from "@/lib/socials";
+import { tripNight } from "@/lib/trip-night";
 import { canTransition } from "@/lib/view-transition";
 import { night } from "@/styles/shared";
 
@@ -80,8 +81,9 @@ const pop = stylex.keyframes({
 const raised =
   "inset 0 1px 0 #fff, inset 0 -1px 2px rgb(18 16 14 / 0.06), 0 1px 2px rgb(18 16 14 / 0.08), 0 6px 16px -6px rgb(18 16 14 / 0.16)";
 
-const dusk =
-  "calc(round(var(--scroll-0, 0)) * (1 - round(var(--scroll-1, 0))))";
+const starlight = "round(clamp(0, var(--scroll-4, 0) - var(--scroll-5, 0), 1))";
+
+const dusk = `max(calc(round(var(--scroll-0, 0)) * (1 - round(var(--scroll-1, 0)))), ${starlight})`;
 
 const styles = stylex.create({
   bar: {
@@ -103,8 +105,7 @@ const styles = stylex.create({
   dusk: {
     "--dusk": {
       default: dusk,
-      [media.tablet]:
-        "calc(round(var(--scroll-2, 0)) * (1 - round(var(--scroll-3, 0))))",
+      [media.tablet]: `max(calc(round(var(--scroll-2, 0)) * (1 - round(var(--scroll-3, 0)))), ${starlight})`,
     },
   },
   pill: {
@@ -412,6 +413,8 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
   };
 
   const router = useRouter();
+  const page = usePathname().replace(/^\/(?:en|ja)(?=\/|$)/u, "") || "/";
+  const home = locale === "ja" ? "/ja" : "/";
   const pills = useRef<(HTMLElement | null)[]>([]);
   const blob = useRef<HTMLSpanElement>(null);
   const links = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -431,7 +434,11 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
     const update = () => {
       frame = 0;
       const root = document.documentElement;
-      const atEnd = root.scrollTop + innerHeight >= root.scrollHeight - 2;
+
+      const atEnd =
+        targets.some((target) => target !== null) &&
+        root.scrollTop + innerHeight >= root.scrollHeight - 2;
+
       setActive(
         atEnd
           ? sections.length - 1
@@ -501,8 +508,8 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
 
   return (
     <div
-      data-scroll="entry 95% entry 100%, exit 95% exit 100%, entry 0% entry 5%, exit 0% exit 5%"
-      data-scroll-from="photos"
+      data-scroll={`entry 95% entry 100%, exit 95% exit 100%, entry 0% entry 5%, exit 0% exit 5%, ${tripNight.ranges}`}
+      data-scroll-from={`photos,photos,photos,photos,${tripNight.id}`}
       {...stylex.props(night, styles.dusk, styles.bar)}
     >
       <div
@@ -529,8 +536,8 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
         >
           {(
             [
-              ["en", "/", "English"],
-              ["ja", "/ja", "日本語"],
+              ["en", page, "English"],
+              ["ja", page === "/" ? "/ja" : `/ja${page}`, "日本語"],
             ] as const
           ).map(([code, href, label], i) => (
             <Link
@@ -645,7 +652,7 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
         {sections.map((id, i) => (
           <a
             aria-current={active === i ? "location" : undefined}
-            href={`#${id}`}
+            href={`${home}#${id}`}
             key={id}
             ref={(node) => {
               links.current[i] = node;

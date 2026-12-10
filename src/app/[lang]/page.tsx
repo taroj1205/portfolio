@@ -17,6 +17,7 @@ import sandstone from "@/assets/photos/sandstone-cliff.jpg";
 import skyTower from "@/assets/photos/sky-tower.jpg";
 import sunsetBark from "@/assets/photos/sunset-bark.jpg";
 import sunsetWide from "@/assets/photos/sunset-wide.jpg";
+import waiheke from "@/assets/photos/waiheke-wine.jpg";
 import westCoast from "@/assets/photos/west-coast-cliffs.jpg";
 import windyRock from "@/assets/photos/windy-rock.jpg";
 import noteShot from "@/assets/shots/note.jpg";
@@ -32,6 +33,7 @@ import { Section, Title } from "@/components/section";
 import { Shot } from "@/components/shot";
 import { Signature } from "@/components/signature";
 import { Smooth } from "@/components/smooth";
+import { TripTeaser } from "@/components/trip-teaser";
 import { Work } from "@/components/work";
 import { WorkTimeline } from "@/components/work-timeline";
 import { fmt } from "@/lib/format";
@@ -513,6 +515,13 @@ const Home = async ({ params }: PageProps<"/[lang]">) => {
       caption: t("photos.captions.windyRock", "A very windy afternoon"),
       src: windyRock,
     },
+    {
+      caption: t(
+        "photos.captions.waiheke",
+        "A glass of red at Mudbrick on Waiheke Island"
+      ),
+      src: waiheke,
+    },
   ];
 
   const facts = [
@@ -873,6 +882,17 @@ const Home = async ({ params }: PageProps<"/[lang]">) => {
             </figure>
           ))}
         </div>
+      </Section>
+
+      <Section
+        id="trip"
+        intro={t(
+          "trip.intro",
+          "A loop around the South Island in November: Christchurch, Oamaru, Aoraki, Tekapo under the stars at midnight, and Queenstown."
+        )}
+        title={t("trip.title", "Down south")}
+      >
+        <TripTeaser locale={locale} />
       </Section>
 
       <Section

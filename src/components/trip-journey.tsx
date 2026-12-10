@@ -1,0 +1,236 @@
+"use client";
+
+import * as stylex from "@stylexjs/stylex";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+
+import { TripMap } from "@/components/trip-map";
+import { getTranslator } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n";
+import { tripStops } from "@/lib/trip";
+import { tripNight } from "@/lib/trip-night";
+import { night, shared } from "@/styles/shared";
+
+import {
+  color,
+  ease,
+  font,
+  media,
+  shadow,
+  size,
+} from "../styles/tokens.stylex";
+
+const dusk = "clamp(0, var(--scroll-0, 0) - var(--scroll-1, 0), 1)";
+const darkness = "calc(var(--dusk) * 100%)";
+
+const styles = stylex.create({
+  card: {
+    backdropFilter: "blur(18px) saturate(1.3)",
+    backgroundColor: `color-mix(in oklab, rgb(255 255 255 / 0.84), rgb(14 20 42 / 0.78) ${darkness})`,
+    borderRadius: 24,
+    boxShadow: shadow.lift,
+    maxWidth: "27rem",
+    padding: "clamp(1.25rem, 3vw, 1.75rem)",
+    width: "100%",
+  },
+  chapter: {
+    alignItems: { default: "center", [media.tablet]: "flex-end" },
+    display: "flex",
+    minHeight: "160svh",
+    paddingBlock: { default: "20svh", [media.tablet]: "0 7rem" },
+    paddingInline: size.gutter,
+  },
+  chapters: {
+    marginTop: "-100svh",
+    position: "relative",
+    zIndex: 1,
+  },
+  dock: {
+    position: "absolute",
+    right: { default: size.gutter, [media.tablet]: "0.75rem" },
+    top: { default: "50%", [media.tablet]: "0.75rem" },
+    translate: { default: "0 -50%", [media.tablet]: "0 0" },
+    width: {
+      default: "clamp(18rem, 30vw, 27rem)",
+      [media.tablet]: "min(48vw, 15rem)",
+    },
+  },
+  head: {
+    alignItems: "center",
+    display: "flex",
+    gap: "0.75rem",
+  },
+  journey: {
+    "--dusk": dusk,
+    color: color.ink,
+    position: "relative",
+  },
+  number: {
+    alignItems: "center",
+    backgroundColor: color.vermilion,
+    borderRadius: "50%",
+    color: "#fff",
+    display: "flex",
+    flexShrink: 0,
+    fontFamily: font.display,
+    fontSize: "0.9rem",
+    fontWeight: 750,
+    height: "2rem",
+    justifyContent: "center",
+    width: "2rem",
+  },
+  photo: {
+    objectFit: "cover",
+    opacity: 0,
+    scale: { default: null, [media.motion]: 1.08 },
+    transitionDuration: "900ms, 7s",
+    transitionProperty: "opacity, scale",
+    transitionTimingFunction: `${ease.out}, linear`,
+  },
+  photoShown: {
+    opacity: 1,
+    scale: 1,
+  },
+  place: {
+    fontSize: "clamp(1.75rem, 3.4vw, 2.5rem)",
+    letterSpacing: "-0.035em",
+    lineHeight: 1.05,
+    marginTop: "0.85rem",
+  },
+  print: {
+    backgroundColor: "#fff",
+    boxShadow: "0 18px 40px -18px rgb(0 0 0 / 0.55)",
+    marginTop: "1.25rem",
+    padding: 6,
+    rotate: "-3deg",
+    width: { default: "min(62%, 15rem)", [media.tablet]: "min(44%, 11rem)" },
+  },
+  printImage: {
+    display: "block",
+    height: "auto",
+    width: "100%",
+  },
+  shade: {
+    backgroundImage: {
+      default: `linear-gradient(90deg, rgb(8 10 20 / calc(0.35 + var(--dusk) * 0.3)), transparent 60%)`,
+      [media.tablet]: `linear-gradient(transparent 45%, rgb(8 10 20 / calc(0.35 + var(--dusk) * 0.3)))`,
+    },
+    inset: 0,
+    position: "absolute",
+  },
+  stage: {
+    backgroundColor: "#0b0f1d",
+    height: "100svh",
+    overflow: "hidden",
+    position: "sticky",
+    top: 0,
+  },
+  text: {
+    color: color.muted,
+    fontSize: "1.0625rem",
+    marginTop: "0.4rem",
+  },
+  when: {
+    color: `color-mix(in oklab, #a8301e, #ff8f78 ${darkness})`,
+    fontSize: "0.8125rem",
+    fontWeight: 650,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+  },
+});
+
+export const TripJourney = ({ locale }: { locale: Locale }) => {
+  const stops = tripStops(getTranslator(locale));
+  const list = useRef<HTMLOListElement>(null);
+  const [active, setActive] = useState(-1);
+
+  useEffect(() => {
+    const items = [...(list.current?.children ?? [])];
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActive(items.indexOf(entry.target));
+          }
+        }
+      },
+      { rootMargin: "-45% 0px -45% 0px" }
+    );
+
+    for (const item of items) {
+      observer.observe(item);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  const shown = Math.max(active, 0);
+
+  return (
+    <div
+      data-scroll={tripNight.ranges}
+      data-scroll-from={tripNight.id}
+      {...stylex.props(night, styles.journey)}
+    >
+      <div aria-hidden="true" {...stylex.props(styles.stage)}>
+        {stops.map((stop, i) => (
+          <Image
+            alt=""
+            fill
+            key={stop.id}
+            placeholder="blur"
+            sizes="100vw"
+            src={stop.photos[0].src}
+            {...stylex.props(styles.photo, i === shown && styles.photoShown)}
+          />
+        ))}
+        <span {...stylex.props(styles.shade)} />
+        <div {...stylex.props(styles.dock)}>
+          <TripMap
+            compact
+            drawn={active}
+            here={stops[shown]?.pin}
+            locale={locale}
+            stops={stops}
+          />
+        </div>
+      </div>
+
+      <ol ref={list} {...stylex.props(styles.chapters)}>
+        {stops.map((stop, i) => {
+          const [main, second] = stop.photos;
+
+          return (
+            <li id={stop.id} key={stop.id} {...stylex.props(styles.chapter)}>
+              <article data-reveal {...stylex.props(styles.card)}>
+                <div {...stylex.props(styles.head)}>
+                  <span aria-hidden="true" {...stylex.props(styles.number)}>
+                    {i + 1}
+                  </span>
+                  <p {...stylex.props(styles.when)}>{stop.when}</p>
+                </div>
+                <h2 {...stylex.props(styles.place)}>{stop.place}</h2>
+                <p {...stylex.props(styles.text)}>{stop.text}</p>
+                <p {...stylex.props(shared.srOnly)}>{main.alt}</p>
+                {second !== undefined && (
+                  <div {...stylex.props(styles.print)}>
+                    <Image
+                      alt={second.alt}
+                      placeholder="blur"
+                      sizes="15rem"
+                      src={second.src}
+                      {...stylex.props(styles.printImage)}
+                    />
+                  </div>
+                )}
+              </article>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
