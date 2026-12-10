@@ -66,22 +66,21 @@ export const Scroll = () => {
 
     const items = [
       ...document.querySelectorAll<HTMLElement>("[data-scroll]"),
-    ].flatMap((el) => {
-      const source =
-        el.dataset.scrollFrom === undefined
-          ? el
-          : document.querySelector<HTMLElement>(`#${el.dataset.scrollFrom}`);
+    ].map((el) => {
+      const ids = el.dataset.scrollFrom?.split(",").map((id) => id.trim());
 
-      return source
-        ? [
-            {
-              el,
-              tracks: (el.dataset.scroll ?? "")
-                .split(",")
-                .map((range) => parse(range, source)),
-            },
-          ]
-        : [];
+      const tracks = (el.dataset.scroll ?? "").split(",").map((range, i) => {
+        const id = ids?.[Math.min(i, ids.length - 1)];
+
+        const source =
+          id === undefined ? el : document.querySelector<HTMLElement>(`#${id}`);
+
+        return source
+          ? parse(range, source)
+          : { progress: () => 0, speed: 0, value: 0 };
+      });
+
+      return { el, tracks };
     });
 
     let frame = 0;

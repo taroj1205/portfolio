@@ -15,9 +15,13 @@ const nextConfig: NextConfig = {
     ].map((source) => ({ headers: daily, source }));
   },
   rewrites() {
-    return [{ source: "/", destination: "/en" }];
+    return [
+      { source: "/", destination: "/en" },
+      { source: "/down-south", destination: "/en/down-south" },
+    ];
   },
   images: {
+    qualities: [75, 85],
     remotePatterns: [{ hostname: "avatars.githubusercontent.com" }],
   },
   reactCompiler: true,

@@ -2,18 +2,21 @@
 
 import * as stylex from "@stylexjs/stylex";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
 import { socials } from "@/lib/socials";
+import { tripNight } from "@/lib/trip-night";
 import { canTransition } from "@/lib/view-transition";
 import { night } from "@/styles/shared";
 
 import { color, ease, font, media } from "../styles/tokens.stylex";
 
 const sections = ["about", "work", "projects", "photos", "contact"] as const;
+
+const inJapanese = (page: string) => (page === "/" ? "/ja" : `/ja${page}`);
 
 const icons = {
   GitHub:
@@ -80,8 +83,9 @@ const pop = stylex.keyframes({
 const raised =
   "inset 0 1px 0 #fff, inset 0 -1px 2px rgb(18 16 14 / 0.06), 0 1px 2px rgb(18 16 14 / 0.08), 0 6px 16px -6px rgb(18 16 14 / 0.16)";
 
-const dusk =
-  "calc(round(var(--scroll-0, 0)) * (1 - round(var(--scroll-1, 0))))";
+const starlight = "round(clamp(0, var(--scroll-4, 0) - var(--scroll-5, 0), 1))";
+
+const dusk = `max(calc(round(var(--scroll-0, 0)) * (1 - round(var(--scroll-1, 0)))), ${starlight})`;
 
 const styles = stylex.create({
   bar: {
@@ -103,8 +107,7 @@ const styles = stylex.create({
   dusk: {
     "--dusk": {
       default: dusk,
-      [media.tablet]:
-        "calc(round(var(--scroll-2, 0)) * (1 - round(var(--scroll-3, 0))))",
+      [media.tablet]: `max(calc(round(var(--scroll-2, 0)) * (1 - round(var(--scroll-3, 0)))), ${starlight})`,
     },
   },
   pill: {
@@ -143,6 +146,9 @@ const styles = stylex.create({
     padding: 5,
     pointerEvents: "auto",
     position: "relative",
+    transitionDuration: "700ms",
+    transitionProperty: "background-color",
+    transitionTimingFunction: ease.out,
   },
   sections: {
     width: { default: "auto", [media.tablet]: "min(100%, 26rem)" },
@@ -185,18 +191,19 @@ const styles = stylex.create({
       [media.tablet]: { default: null, [media.motion]: 0.5 },
     },
     transformOrigin: "calc(100% - 28px) 100%",
-    transitionDelay: "0ms, 0ms, 0ms, 90ms",
-    transitionDuration: "260ms, 260ms, 240ms, 150ms",
-    transitionProperty: "translate, scale, clip-path, opacity",
-    transitionTimingFunction: `${ease.drawer}, ${ease.drawer}, ${ease.drawer}, ${ease.out}`,
+    transitionDelay: "0ms, 0ms, 0ms, 90ms, 0ms",
+    transitionDuration: "260ms, 260ms, 240ms, 150ms, 700ms",
+    transitionProperty:
+      "translate, scale, clip-path, opacity, background-color",
+    transitionTimingFunction: `${ease.drawer}, ${ease.drawer}, ${ease.drawer}, ${ease.out}, ${ease.out}`,
   },
   opened: (delay: number) => ({
     clipPath: "inset(-3rem round 999px)",
     opacity: 1,
     scale: 1,
-    transitionDelay: `${delay}ms, ${delay}ms, ${delay + 40}ms, ${delay}ms`,
-    transitionDuration: "520ms, 520ms, 420ms, 120ms",
-    transitionTimingFunction: `${ease.spring}, ${ease.spring}, ${ease.drawer}, ${ease.out}`,
+    transitionDelay: `${delay}ms, ${delay}ms, ${delay + 40}ms, ${delay}ms, 0ms`,
+    transitionDuration: "520ms, 520ms, 420ms, 120ms, 700ms",
+    transitionTimingFunction: `${ease.spring}, ${ease.spring}, ${ease.drawer}, ${ease.out}, ${ease.out}`,
     translate: "0 0",
   }),
   glyph: {
@@ -313,7 +320,7 @@ const styles = stylex.create({
       [media.hover]: { default: null, ":hover": color.ink },
     },
     display: "flex",
-    flex: { default: "0 0 auto", [media.tablet]: "1 1 0" },
+    flex: { default: "0 0 auto", [media.tablet]: "1 1 auto" },
     fontFamily: font.display,
     fontSize: { default: 15, [media.narrow]: 14 },
     fontWeight: 600,
@@ -412,6 +419,8 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
   };
 
   const router = useRouter();
+  const page = usePathname().replace(/^\/(?:en|ja)(?=\/|$)/u, "") || "/";
+  const home = locale === "ja" ? "/ja" : "/";
   const pills = useRef<(HTMLElement | null)[]>([]);
   const blob = useRef<HTMLSpanElement>(null);
   const links = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -431,7 +440,11 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
     const update = () => {
       frame = 0;
       const root = document.documentElement;
-      const atEnd = root.scrollTop + innerHeight >= root.scrollHeight - 2;
+
+      const atEnd =
+        targets.some((target) => target !== null) &&
+        root.scrollTop + innerHeight >= root.scrollHeight - 2;
+
       setActive(
         atEnd
           ? sections.length - 1
@@ -501,8 +514,8 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
 
   return (
     <div
-      data-scroll="entry 95% entry 100%, exit 95% exit 100%, entry 0% entry 5%, exit 0% exit 5%"
-      data-scroll-from="photos"
+      data-scroll={`entry 95% entry 100%, exit 95% exit 100%, entry 0% entry 5%, exit 0% exit 5%, ${tripNight.ranges}`}
+      data-scroll-from={`photos,photos,photos,photos,${tripNight.id}`}
       {...stylex.props(night, styles.dusk, styles.bar)}
     >
       <div
@@ -529,8 +542,8 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
         >
           {(
             [
-              ["en", "/", "English"],
-              ["ja", "/ja", "日本語"],
+              ["en", page, "English"],
+              ["ja", inJapanese(page), "日本語"],
             ] as const
           ).map(([code, href, label], i) => (
             <Link
@@ -645,7 +658,7 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
         {sections.map((id, i) => (
           <a
             aria-current={active === i ? "location" : undefined}
-            href={`#${id}`}
+            href={`${home}#${id}`}
             key={id}
             ref={(node) => {
               links.current[i] = node;
@@ -679,7 +692,9 @@ export const SiteNav = ({ locale }: { locale: Locale }) => {
           )}
         />
       </button>
-      <span aria-hidden="true" {...stylex.props(night, styles.veil)} />
+      {page === "/" && (
+        <span aria-hidden="true" {...stylex.props(night, styles.veil)} />
+      )}
       {glass && liquid && (
         <svg aria-hidden="true" {...stylex.props(styles.defs)}>
           {glass.sizes.map((size, n) => (
