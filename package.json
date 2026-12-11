@@ -12,7 +12,7 @@
     "@base-ui/react": "1.9.0",
     "@lisse/react": "0.7.3",
     "@stylexjs/stylex": "0.19.2",
-    "next": "16.4.6",
+    "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6",
@@ -28,7 +28,7 @@
     "autoprefixer": "10.6.2",
     "babel-plugin-react-compiler": "1.0.0",
     "cspell": "10.4.0",
-    "knip": "6.49.0",
+    "knip": "6.53.0",
     "typescript": "7.0.2",
     "ultracite": "8.1.0",
     "vite-plus": "1.4.0"
