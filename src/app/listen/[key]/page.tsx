@@ -2,16 +2,53 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { roomOpens } from "@/lib/listen-access";
+import type { Track } from "@/lib/now-playing";
+import { listPlayed } from "@/lib/song-requests";
+import type { SongRequest } from "@/lib/song-requests";
 
 import { AutoRefresh } from "../_components/auto-refresh";
 import { ListenApp } from "../_components/listen-app";
 import { NowView, loadNow } from "../_components/now-view";
 import { RequestView } from "../_components/request-view";
-import { requestSong } from "../actions";
+import { editRequest, removeRequest, requestSong } from "../actions";
+import { describeRequest } from "../describe";
 import { listenLocale } from "../locale";
+import { settleQueue } from "../queue";
 import { listenTranslator } from "../translate";
 
 export { listenMetadata as generateMetadata } from "../_components/metadata";
+
+const toItem = (request: SongRequest, playing: boolean) => {
+  const { art, artist, title } = describeRequest(request);
+
+  return {
+    art,
+    artist,
+    from: request.from,
+    id: request.id,
+    playing,
+    queued: request.spotify === "queued",
+    song: request.song,
+    title,
+    track: request.track ?? null,
+  };
+};
+
+const loadRequests = async (plays: readonly Track[]) => {
+  try {
+    const waiting = await settleQueue(plays);
+    const played = await listPlayed();
+
+    return {
+      played: played.map((request) => toItem(request, false)),
+      waiting: waiting.map(({ playing, request }) => toItem(request, playing)),
+    };
+  } catch (error) {
+    console.error("Loading requests for the room failed:", error);
+
+    return null;
+  }
+};
 
 const Room = async ({ params }: PageProps<"/listen/[key]">) => {
   const { key } = await params;
@@ -24,7 +61,8 @@ const Room = async ({ params }: PageProps<"/listen/[key]">) => {
 
   const locale = await listenLocale();
   const t = listenTranslator(locale);
-  const { now, tracks } = await loadNow();
+  const { now, plays, tracks } = await loadNow();
+  const requests = await loadRequests(plays);
   const [track] = tracks;
 
   return (
@@ -55,8 +93,38 @@ const Room = async ({ params }: PageProps<"/listen/[key]">) => {
         playing={track?.playing ?? false}
         second={
           <RequestView
-            action={requestSong.bind(null, key)}
+            actions={{
+              edit: editRequest.bind(null, key),
+              remove: removeRequest.bind(null, key),
+              send: requestSong.bind(null, key),
+            }}
             copy={{
+              cancel: t("listen.form.cancel", "Cancel"),
+              edit: t("listen.form.edit", "Edit"),
+              edited: t(
+                "listen.form.edited",
+                "Changed. The new one is on the list."
+              ),
+              editing: t("listen.form.editing", "Changing “{title}”"),
+              gone: t(
+                "listen.form.gone",
+                "Shintaro already played or cleared that one."
+              ),
+              inQueue: t("listen.form.inQueue", "In the Spotify queue"),
+              playedTitle: t("listen.form.playedTitle", "Played"),
+              playing: t("listen.form.playing", "Playing now"),
+              locked: t(
+                "listen.form.locked",
+                "That one's already in the Spotify queue, so it can't change now."
+              ),
+              remove: t("listen.form.remove", "Remove"),
+              removeFailed: t(
+                "listen.form.removeFailed",
+                "Couldn't remove it, so it's back. Try again."
+              ),
+              removed: t("listen.form.removed", "Removed from the list"),
+              save: t("listen.form.save", "Save change"),
+              undo: t("listen.form.undo", "Undo"),
               failed: t(
                 "listen.form.failed",
                 "That didn't go through. Try again in a moment."
@@ -87,14 +155,17 @@ const Room = async ({ params }: PageProps<"/listen/[key]">) => {
                 "listen.form.noMatches",
                 "No matches for “{term}”. Send it as typed and Shintaro will find it."
               ),
-              onList: t("listen.form.onList", "On Shintaro's list"),
+              queueEmpty: t(
+                "listen.form.queueEmpty",
+                "Nothing on the list yet. Send the first song."
+              ),
+              queueFailed: t(
+                "listen.form.queueFailed",
+                "Couldn't load the list. This page tries again shortly."
+              ),
               results: t("listen.form.results", "Search results"),
               send: t("listen.form.send", "Send request"),
               sent: t("listen.form.sent", "Sent. It's on the list."),
-              sentEmpty: t(
-                "listen.form.sentEmpty",
-                "Songs you send show up here, so you know they arrived."
-              ),
               slow: t(
                 "listen.form.slow",
                 "That's a lot of requests at once. Wait a minute and try again."
@@ -105,10 +176,11 @@ const Room = async ({ params }: PageProps<"/listen/[key]">) => {
                 "Search a song, or paste a link"
               ),
               title: t("listen.form.title", "Pass the aux"),
-              yours: t("listen.form.yours", "Your requests"),
+              upNext: t("listen.form.upNext", "Up next"),
+              you: t("listen.form.you", "You"),
             }}
             country={locale === "ja" ? "JP" : "NZ"}
-            locale={locale === "ja" ? "ja-JP" : "en-NZ"}
+            requests={requests}
           />
         }
         tabs={{

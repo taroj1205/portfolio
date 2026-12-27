@@ -147,7 +147,7 @@ describe("Spotify queue", () => {
       })
     );
 
-    assert.equal(result, "queued");
+    assert.deepEqual(result, { status: "queued", uri: "spotify:track:found" });
     assert.equal(account.get("access"), "fresh");
     assert.ok(
       calls.includes(
@@ -170,7 +170,7 @@ describe("Spotify queue", () => {
       request({ song: "https://open.spotify.com/track/1234567890abcdefABCDEF" })
     );
 
-    assert.equal(result, "queued");
+    assert.equal(result.status, "queued");
     assert.equal(
       calls.some(
         (call) => call.includes("/api/token") || call.includes("/v1/search")
@@ -180,11 +180,14 @@ describe("Spotify queue", () => {
   });
 
   it("reports when nothing is playing or Spotify isn't connected", async () => {
-    assert.equal(await queueOnSpotify(request()), "disconnected");
+    const disconnected = await queueOnSpotify(request());
+    assert.equal(disconnected.status, "disconnected");
 
     account.set("refresh", "refresh-token");
     queueStatus = 404;
-    assert.equal(await queueOnSpotify(request()), "idle");
+
+    const idle = await queueOnSpotify(request());
+    assert.equal(idle.status, "idle");
   });
 
   it("doesn't bring the account back when you disconnect mid-refresh", async () => {

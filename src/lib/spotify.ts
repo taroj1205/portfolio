@@ -306,13 +306,13 @@ export const queueOnSpotify = async (request: SongRequest) => {
   const token = await accessToken();
 
   if (token === null) {
-    return "disconnected";
+    return { status: "disconnected" } as const;
   }
 
   const uri = await findTrack(request, token);
 
   if (uri === null) {
-    return "missing";
+    return { status: "missing" } as const;
   }
 
   const url = new URL("https://api.spotify.com/v1/me/player/queue");
@@ -325,14 +325,14 @@ export const queueOnSpotify = async (request: SongRequest) => {
   });
 
   if (res.status === 404) {
-    return "idle";
+    return { status: "idle" } as const;
   }
 
   if (!res.ok) {
     throw new Error(`Spotify queue failed: ${res.status} ${await res.text()}`);
   }
 
-  return "queued";
+  return { status: "queued", uri } as const;
 };
 
 const readSpotify = async (path: string) => {

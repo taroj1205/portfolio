@@ -3,8 +3,8 @@ import { connection } from "next/server";
 import { ago } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { currentRoom } from "@/lib/listen-access";
+import type { Track } from "@/lib/now-playing";
 import { siteUrl } from "@/lib/site";
-import { listSongRequests } from "@/lib/song-requests";
 import type { SongRequest } from "@/lib/song-requests";
 import { spotifyStatus, spotifyTrackUri } from "@/lib/spotify";
 
@@ -19,36 +19,34 @@ import {
   finishRequest,
   newRoom,
   queueRequest,
+  reorderRequests,
+  reviseRequest,
   signIn,
   signOut,
   switchAutoQueue,
   unlinkSpotify,
 } from "./actions";
+import { describeRequest } from "./describe";
 import { listenLocale } from "./locale";
+import { settleQueue } from "./queue";
 import { signedIn } from "./session";
 import { listenTranslator } from "./translate";
 
 export { listenMetadata as generateMetadata } from "./_components/metadata";
 
-const linkOf = (song: string) => {
-  const url = URL.parse(song.trim());
-
-  return url !== null && /^https?:$/u.test(url.protocol) ? url : null;
-};
-
 const toOwnerRequest = (
-  request: SongRequest,
+  { playing, request }: { playing: boolean; request: SongRequest },
   now: number,
   locale: Locale
 ): OwnerRequest => {
   const t = listenTranslator(locale);
-  const link = linkOf(request.song);
+  const { art, artist, link, title } = describeRequest(request);
   const when = ago(request.at, now, locale);
 
   const who =
     request.from === ""
       ? when
-      : t("listen.owner.from", "From {name}, {when}")
+      : t("listen.owner.from", "{name} · {when}")
           .replace("{name}", request.from)
           .replace("{when}", when);
 
@@ -58,20 +56,22 @@ const toOwnerRequest = (
       : `${request.track.title} ${request.track.artist}`;
 
   return {
-    art: request.track?.art ?? null,
+    art,
     id: request.id,
     link: link?.href ?? null,
-    meta: request.track === undefined ? who : `${request.track.artist}, ${who}`,
+    meta: artist === null ? who : `${artist}, ${who}`,
+    playing,
     queueable: link === null || spotifyTrackUri(request.song) !== null,
     queued: request.spotify === "queued",
+    song: request.song,
     spotifySearch: `https://open.spotify.com/search/${encodeURIComponent(query)}`,
-    title: request.track?.title ?? link?.hostname ?? request.song,
+    title,
     youtubeSearch: `https://music.youtube.com/search?q=${encodeURIComponent(query)}`,
   };
 };
 
-const loadOwner = async () => {
-  let requests: SongRequest[] | null = null;
+const loadOwner = async (plays: readonly Track[]) => {
+  let requests: Awaited<ReturnType<typeof settleQueue>> | null = null;
   let room: string | null = null;
   let roomFailed = false;
 
@@ -83,7 +83,7 @@ const loadOwner = async () => {
   };
 
   try {
-    requests = await listSongRequests();
+    requests = await settleQueue(plays);
   } catch (error) {
     console.error("Song requests failed to load:", error);
   }
@@ -138,8 +138,8 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
     );
   }
 
-  const [{ now, tracks }, { requests, room, roomFailed, spotify }] =
-    await Promise.all([loadNow(), loadOwner()]);
+  const { now, plays, tracks } = await loadNow();
+  const { requests, room, roomFailed, spotify } = await loadOwner(plays);
 
   const [track] = tracks;
 
@@ -149,7 +149,7 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
       <ListenApp
         art={track?.art ?? null}
         badge={requests?.length ?? 0}
-        initial={1}
+        initial={query.spotify === "failed" ? 1 : 0}
         mini={
           track === undefined
             ? null
@@ -176,6 +176,8 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
               finish: finishRequest,
               newRoom,
               queue: queueRequest,
+              reorder: reorderRequests,
+              revise: reviseRequest,
               signOut,
               switchAuto: switchAutoQueue,
               unlink: unlinkSpotify,
@@ -189,6 +191,18 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
                 "listen.owner.autoLabel",
                 "Add to Spotify automatically"
               ),
+              cancel: t("listen.owner.cancel", "Cancel"),
+              down: t("listen.owner.down", "Move down"),
+              drag: t("listen.owner.drag", "Drag to reorder {title}"),
+              edit: t("listen.owner.edit", "Edit"),
+              editFailed: t(
+                "listen.owner.editFailed",
+                "Couldn't save that. Try again."
+              ),
+              more: t("listen.owner.more", "More for {title}"),
+              next: t("listen.owner.next", "Play next"),
+              save: t("listen.owner.save", "Save"),
+              up: t("listen.owner.up", "Move up"),
               connect: t("listen.owner.connect", "Connect"),
               connectFailed: t(
                 "listen.owner.connectFailed",
@@ -216,7 +230,7 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
               ),
               intro: t(
                 "listen.owner.intro",
-                "Oldest first. Tap the check once it's on."
+                "In play order, and everyone sees this order. Tap the check once it's on."
               ),
               linkTitle: t("listen.owner.link", "Friends send songs here"),
               makeLink: t("listen.owner.makeLink", "Make link"),
@@ -245,6 +259,7 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
               ),
               queue: t("listen.owner.queue", "Add to Spotify queue"),
               queued: t("listen.owner.queued", "In your Spotify queue"),
+              playing: t("listen.owner.playing", "Playing now"),
               result: {
                 disconnected: t(
                   "listen.owner.result.disconnected",

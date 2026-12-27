@@ -218,6 +218,9 @@
     "youtu",
     "yōkan",
     "zarame",
-    "zizmor"
+    "zizmor",
+    "LPUSH",
+    "LRANGE",
+    "LTRIM"
   ]
 }

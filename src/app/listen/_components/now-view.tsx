@@ -103,12 +103,14 @@ const styles = stylex.create({
   },
 });
 
+const SHOWN = 6;
+
 const clock = () => Date.now();
 
 export const loadNow = async () => {
-  const tracks = await getNowPlaying();
+  const plays = await getNowPlaying();
 
-  return { now: clock(), tracks };
+  return { now: clock(), plays, tracks: plays.slice(0, SHOWN) };
 };
 
 export const NowView = ({
