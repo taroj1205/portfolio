@@ -2,11 +2,11 @@ import * as stylex from "@stylexjs/stylex";
 import Image from "next/image";
 
 import { ago } from "@/lib/format";
-import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
-import { getRecentTracks } from "@/lib/lastfm";
-import type { Track } from "@/lib/lastfm";
+import { getNowPlaying } from "@/lib/now-playing";
+import type { Track } from "@/lib/now-playing";
 
+import { listenTranslator } from "../translate";
 import { Bars, RequestButton } from "./listen-app";
 import { ease, font, media, tone } from "./listen.stylex";
 import { look } from "./look";
@@ -106,7 +106,7 @@ const styles = stylex.create({
 const clock = () => Date.now();
 
 export const loadNow = async () => {
-  const tracks = (await getRecentTracks()) ?? [];
+  const tracks = await getNowPlaying();
 
   return { now: clock(), tracks };
 };
@@ -124,7 +124,7 @@ export const NowView = ({
   owner: boolean;
   track: Track | undefined;
 }) => {
-  const t = getTranslator(locale);
+  const t = listenTranslator(locale);
   let status = t("listen.stage.unknown", "Can't see the player right now");
 
   if (track?.playing === true) {
@@ -182,7 +182,7 @@ export const NowView = ({
                 <p {...stylex.props(styles.artist)}>{track.artist}</p>
               </div>
               <a
-                aria-label={t("listen.stage.lastfm", "Open on Last.fm")}
+                aria-label={t("listen.stage.open", "Open the song")}
                 href={track.url}
                 rel="noreferrer"
                 target="_blank"

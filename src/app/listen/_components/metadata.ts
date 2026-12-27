@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 
-import { getTranslator } from "@/lib/i18n";
 import { siteUrl } from "@/lib/site";
 
 import { listenLocale } from "../locale";
+import { listenTranslator } from "../translate";
 
 export const listenMetadata = async (): Promise<Metadata> => {
-  const t = getTranslator(await listenLocale());
+  const t = listenTranslator(await listenLocale());
   const title = `${t("listen.title", "Pass the aux")} · Shintaro`;
 
   const description = t(

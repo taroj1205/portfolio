@@ -32,6 +32,8 @@ export interface OwnerCopy {
   connect: string;
   connectFailed: string;
   connectHint: string;
+  reconnect: string;
+  reconnectHint: string;
   copied: string;
   disconnect: string;
   done: string;
@@ -311,6 +313,107 @@ const CheckMark = () => (
   </svg>
 );
 
+const spotifyHint = (
+  spotify: { connected: boolean; failed: boolean },
+  copy: OwnerCopy
+) => {
+  if (spotify.failed) {
+    return copy.connectFailed;
+  }
+
+  return spotify.connected ? copy.reconnectHint : copy.connectHint;
+};
+
+const SpotifyCard = ({
+  actions,
+  copy,
+  spotify,
+}: {
+  actions: {
+    connect: () => Promise<void>;
+    switchAuto: (on: boolean) => Promise<void>;
+    unlink: () => Promise<void>;
+  };
+  copy: OwnerCopy;
+  spotify: {
+    auto: boolean;
+    connected: boolean;
+    failed: boolean;
+    reading: boolean;
+  };
+}) => {
+  const [auto, setAuto] = useOptimistic(spotify.auto);
+  const [busy, startBusy] = useTransition();
+
+  return (
+    <div {...stylex.props(look.glass, styles.card)}>
+      <span
+        aria-hidden="true"
+        {...stylex.props(styles.badge, styles.spotifyBadge)}
+      >
+        <SpotifyMark />
+      </span>
+      {spotify.connected && spotify.reading ? (
+        <>
+          <span {...stylex.props(styles.grow)}>
+            <span {...stylex.props(styles.cardTitle)} id="auto-label">
+              {copy.autoLabel}
+            </span>
+            <span {...stylex.props(styles.cardNote)}>
+              {copy.autoHint}{" "}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  startBusy(async () => {
+                    await actions.unlink();
+                  });
+                }}
+                type="button"
+                {...stylex.props(styles.textButton)}
+              >
+                {copy.disconnect}
+              </button>
+            </span>
+          </span>
+          <button
+            aria-checked={auto}
+            aria-labelledby="auto-label"
+            disabled={busy}
+            onClick={() => {
+              startBusy(async () => {
+                setAuto(!auto);
+                await actions.switchAuto(!auto);
+              });
+            }}
+            role="switch"
+            type="button"
+            {...stylex.props(styles.switch, auto && styles.switchOn)}
+          />
+        </>
+      ) : (
+        <>
+          <span {...stylex.props(styles.grow)}>
+            <span {...stylex.props(styles.cardTitle)}>{copy.spotify}</span>
+            <span
+              {...stylex.props(
+                styles.cardNote,
+                spotify.failed && styles.problem
+              )}
+            >
+              {spotifyHint(spotify, copy)}
+            </span>
+          </span>
+          <form action={actions.connect}>
+            <button type="submit" {...stylex.props(look.pill)}>
+              {spotify.connected ? copy.reconnect : copy.connect}
+            </button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+};
+
 export const OwnerView = ({
   actions,
   copy,
@@ -335,11 +438,11 @@ export const OwnerView = ({
     available: boolean;
     connected: boolean;
     failed: boolean;
+    reading: boolean;
   };
 }) => {
   const { setPending, toast } = useListen();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [auto, setAuto] = useOptimistic(spotify.auto);
   const [busy, startBusy] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const timers = useRef(new Map<string, number>());
@@ -520,71 +623,7 @@ export const OwnerView = ({
       </div>
 
       {spotify.available && (
-        <div {...stylex.props(look.glass, styles.card)}>
-          <span
-            aria-hidden="true"
-            {...stylex.props(styles.badge, styles.spotifyBadge)}
-          >
-            <SpotifyMark />
-          </span>
-          {spotify.connected ? (
-            <>
-              <span {...stylex.props(styles.grow)}>
-                <span {...stylex.props(styles.cardTitle)} id="auto-label">
-                  {copy.autoLabel}
-                </span>
-                <span {...stylex.props(styles.cardNote)}>
-                  {copy.autoHint}{" "}
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      startBusy(async () => {
-                        await actions.unlink();
-                      });
-                    }}
-                    type="button"
-                    {...stylex.props(styles.textButton)}
-                  >
-                    {copy.disconnect}
-                  </button>
-                </span>
-              </span>
-              <button
-                aria-checked={auto}
-                aria-labelledby="auto-label"
-                disabled={busy}
-                onClick={() => {
-                  startBusy(async () => {
-                    setAuto(!auto);
-                    await actions.switchAuto(!auto);
-                  });
-                }}
-                role="switch"
-                type="button"
-                {...stylex.props(styles.switch, auto && styles.switchOn)}
-              />
-            </>
-          ) : (
-            <>
-              <span {...stylex.props(styles.grow)}>
-                <span {...stylex.props(styles.cardTitle)}>{copy.spotify}</span>
-                <span
-                  {...stylex.props(
-                    styles.cardNote,
-                    spotify.failed && styles.problem
-                  )}
-                >
-                  {spotify.failed ? copy.connectFailed : copy.connectHint}
-                </span>
-              </span>
-              <form action={actions.connect}>
-                <button type="submit" {...stylex.props(look.pill)}>
-                  {copy.connect}
-                </button>
-              </form>
-            </>
-          )}
-        </div>
+        <SpotifyCard actions={actions} copy={copy} spotify={spotify} />
       )}
 
       <ol {...stylex.props(look.glass, look.list, styles.queue)}>

@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 
 import { ago } from "@/lib/format";
-import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n";
 import { currentRoom } from "@/lib/listen-access";
 import { siteUrl } from "@/lib/site";
@@ -27,6 +26,7 @@ import {
 } from "./actions";
 import { listenLocale } from "./locale";
 import { signedIn } from "./session";
+import { listenTranslator } from "./translate";
 
 export { listenMetadata as generateMetadata } from "./_components/metadata";
 
@@ -41,7 +41,7 @@ const toOwnerRequest = (
   now: number,
   locale: Locale
 ): OwnerRequest => {
-  const t = getTranslator(locale);
+  const t = listenTranslator(locale);
   const link = linkOf(request.song);
   const when = ago(request.at, now, locale);
 
@@ -73,7 +73,13 @@ const toOwnerRequest = (
 const loadOwner = async () => {
   let requests: SongRequest[] | null = null;
   let room: string | null = null;
-  let spotify = { auto: false, available: false, connected: false };
+
+  let spotify = {
+    auto: false,
+    available: false,
+    connected: false,
+    reading: false,
+  };
 
   try {
     requests = await listSongRequests();
@@ -102,7 +108,7 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
   await connection();
 
   const locale = await listenLocale();
-  const t = getTranslator(locale);
+  const t = listenTranslator(locale);
 
   if (!(await signedIn())) {
     return (
@@ -188,9 +194,14 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
                 "listen.owner.connectFailed",
                 "Spotify didn't connect. Try again."
               ),
+              reconnect: t("listen.owner.reconnect", "Reconnect"),
+              reconnectHint: t(
+                "listen.owner.reconnectHint",
+                "Reconnect once so this page can show what Spotify is playing."
+              ),
               connectHint: t(
                 "listen.owner.connectHint",
-                "Connect once to add requests to your Spotify queue."
+                "Connect once to show what Spotify is playing and add requests to your queue."
               ),
               copied: t("listen.owner.copied", "Link copied"),
               disconnect: t("listen.owner.disconnect", "Disconnect"),

@@ -11,13 +11,49 @@ const STATE = "listen:spotify:state:";
 const STATE_SECONDS = 600;
 const EARLY_REFRESH_MS = 60_000;
 
+const READ_SCOPES = [
+  "user-read-currently-playing",
+  "user-read-recently-played",
+];
+
+const SCOPES = ["user-modify-playback-state", ...READ_SCOPES].join(" ");
+
 const tokens = z.object({
   access_token: z.string(),
   expires_in: z.number(),
   refresh_token: z.string().optional(),
+  scope: z.string().optional(),
 });
 
 const login = z.object({ back: z.string(), redirectUri: z.string() });
+
+const spotifyTrack = z
+  .object({
+    album: z.object({
+      images: z.array(z.object({ url: z.string() })),
+      name: z.string(),
+    }),
+    artists: z.array(z.object({ name: z.string() })),
+    external_urls: z.object({ spotify: z.string() }),
+    name: z.string(),
+  })
+  .transform((track) => ({
+    album: track.album.name,
+    art: track.album.images[0]?.url ?? null,
+    artist: track.artists.map(({ name }) => name).join(", "),
+    name: track.name,
+    url: track.external_urls.spotify,
+  }));
+
+const playing = z.object({
+  currently_playing_type: z.string(),
+  is_playing: z.boolean(),
+  item: spotifyTrack.nullable().catch(null),
+});
+
+const recent = z.object({
+  items: z.array(z.object({ played_at: z.string(), track: spotifyTrack })),
+});
 
 const search = z.object({
   tracks: z.object({ items: z.array(z.object({ uri: z.string() })) }),
@@ -67,6 +103,10 @@ const saveTokens = async (fresh: z.infer<typeof tokens>) => {
     fields.push("refresh", fresh.refresh_token);
   }
 
+  if (fresh.scope !== undefined) {
+    fields.push("scope", fresh.scope);
+  }
+
   await redis(["HSET", ACCOUNT, ...fields]);
 };
 
@@ -99,7 +139,7 @@ export const startSpotifyLogin = async ({
     client_id: app.id,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: "user-modify-playback-state",
+    scope: SCOPES,
     state,
   }).toString();
 
@@ -180,18 +220,22 @@ const accessToken = async () => {
 
 export const spotifyStatus = async () => {
   if (!spotifyConfigured()) {
-    return { auto: false, connected: false, available: false };
+    return { auto: false, available: false, connected: false, reading: false };
   }
 
-  const [connected, auto] = await redis(
+  const [connected, auto, scope] = await redis(
     ["HEXISTS", ACCOUNT, "refresh"],
-    ["GET", AUTO]
+    ["GET", AUTO],
+    ["HGET", ACCOUNT, "scope"]
   );
+
+  const granted = (z.string().nullable().parse(scope) ?? "").split(" ");
 
   return {
     auto: auto === "1",
     available: true,
     connected: connected === 1,
+    reading: READ_SCOPES.every((needed) => granted.includes(needed)),
   };
 };
 
@@ -278,4 +322,54 @@ export const queueOnSpotify = async (request: SongRequest) => {
   }
 
   return "queued";
+};
+
+const readSpotify = async (path: string) => {
+  const token = await accessToken();
+
+  if (token === null) {
+    return null;
+  }
+
+  const res = await fetch(`https://api.spotify.com/v1/me/player/${path}`, {
+    cache: "no-store",
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+  if (res.status === 204 || res.status === 401 || res.status === 403) {
+    return null;
+  }
+
+  if (!res.ok) {
+    throw new Error(`Spotify ${path} failed: ${res.status}`);
+  }
+
+  const json: unknown = await res.json();
+
+  return json;
+};
+
+export const spotifyNowPlaying = async () => {
+  const json = await readSpotify("currently-playing");
+
+  if (json === null) {
+    return null;
+  }
+
+  const now = playing.parse(json);
+
+  return now.item === null || now.currently_playing_type !== "track"
+    ? null
+    : { ...now.item, playing: now.is_playing };
+};
+
+export const spotifyRecent = async (limit: number) => {
+  const json = await readSpotify(`recently-played?limit=${limit}`);
+
+  return json === null
+    ? []
+    : recent.parse(json).items.map(({ played_at: playedAt, track }) => ({
+        ...track,
+        playedAt: Date.parse(playedAt),
+      }));
 };

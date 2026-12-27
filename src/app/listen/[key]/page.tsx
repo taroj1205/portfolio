@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
-import { getTranslator } from "@/lib/i18n";
 import { roomOpens } from "@/lib/listen-access";
 
 import { AutoRefresh } from "../_components/auto-refresh";
@@ -10,6 +9,7 @@ import { NowView, loadNow } from "../_components/now-view";
 import { RequestView } from "../_components/request-view";
 import { requestSong } from "../actions";
 import { listenLocale } from "../locale";
+import { listenTranslator } from "../translate";
 
 export { listenMetadata as generateMetadata } from "../_components/metadata";
 
@@ -23,7 +23,7 @@ const Room = async ({ params }: PageProps<"/listen/[key]">) => {
   }
 
   const locale = await listenLocale();
-  const t = getTranslator(locale);
+  const t = listenTranslator(locale);
   const { now, tracks } = await loadNow();
   const [track] = tracks;
 
