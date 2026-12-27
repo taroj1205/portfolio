@@ -51,3 +51,23 @@ export const nameMonths = (
   }));
 
 export type NamedMonth = ReturnType<typeof nameMonths>[number];
+
+export const ago = (then: number, now: number, locale: Locale) => {
+  const relative = new Intl.RelativeTimeFormat(intlLocale(locale), {
+    numeric: "auto",
+  });
+
+  const minutes = Math.round((then - now) / 60_000);
+
+  if (minutes > -60) {
+    return relative.format(minutes, "minute");
+  }
+
+  const hours = Math.round(minutes / 60);
+
+  if (hours > -24) {
+    return relative.format(hours, "hour");
+  }
+
+  return relative.format(Math.round(hours / 24), "day");
+};

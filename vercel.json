@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "keep-redis-awake": {
+      "path": "/api/keep-alive",
+      "requestMethod": "GET",
+      "schedule": "0 18 * * *"
+    }
+  }
+}

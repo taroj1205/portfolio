@@ -27,6 +27,26 @@ Both routes are pre-rendered with localized metadata and document language, then
 
 The token only counts what it can read, so the totals, the contribution chart and the work counts can come out lower with a narrower token. A fine-grained token also gets `null` for PRs in orgs that block those tokens. Those PRs drop out of the recently merged list, so the query asks for 100 to leave enough readable ones.
 
+## Song requests
+
+The listen pages are a small app for friends, separate from the portfolio: they have their own layout in `src/app/listen`, without the site nav or footer, and follow the phone's language (Japanese for `ja`, English otherwise). The background is the playing song's cover, blurred, and the tab bar switches between Now Playing and the second view. The player comes from Last.fm: Spotify reports plays to it once linked in Last.fm's settings, and Mochy does through its Last.fm module. The page reloads every 20 seconds while it's open, and Last.fm answers are cached for 15 seconds.
+
+`/listen` is my page. It asks for `LISTEN_PASSWORD` and keeps me signed in for 30 days with an httpOnly cookie signed with that password, so changing the password signs every device out. Five wrong tries a minute from one address get slowed down. Signed in, I see the requests (oldest first; Played hides one for five seconds with an Undo), the Spotify settings, and the friend link. The friend link is `/listen/<room>`, where the room is a random code kept in Redis. "Make a new link" replaces it, and the old link turns into a 404 straight away.
+
+On the friend page, people search the iTunes catalogue straight from their browser (the Japanese store on a Japanese phone, the NZ store otherwise), or type a title, or paste a link, and the songs they sent stay listed on that phone. Every listen page is `noindex`.
+
+Requests live in Upstash Redis from the Vercel Marketplace, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Up to 100 wait at once, and one address can send 10 a minute, so a group on the same Wi-Fi still gets through. Cover art is only kept from Apple's `mzstatic.com` image servers. The free plan deletes a database after about 30 days without requests, so the `keep-redis-awake` schedule in `vercel.json` pings it once a day through `/api/keep-alive`, which needs `CRON_SECRET`.
+
+Spotify needs Premium and an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with Web API access. Add `https://taroj1205.poyo.jp/api/spotify/callback` as a redirect URI, plus `http://127.0.0.1:1205/api/spotify/callback` for local runs (Spotify doesn't accept `localhost`, so open the site on `127.0.0.1`, which `allowedDevOrigins` lets the dev server serve). Connect once from `/listen`; the refresh token stays in Redis. With "Add to Spotify automatically" on, a request picked from search or sent as a Spotify track link goes into the queue as soon as it arrives, as long as Spotify is playing something. Typed titles never go in on their own, because the top search hit can be the wrong song, so they wait for the Spotify button on my page. Mochy can't be reached from the server, since Mochy Link only works on the local network.
+
+| Variable | Where it comes from |
+| --- | --- |
+| `LASTFM_USER`, `LASTFM_API_KEY` | Last.fm username and an [API account](https://www.last.fm/api/account/create) |
+| `LISTEN_PASSWORD` | The password for my page at `/listen` |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Set by the Upstash Redis integration |
+| `CRON_SECRET` | A random string of letters and numbers, 16 or more characters |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | The Spotify app's settings; leave unset to hide the Spotify card |
+
 ## Checks
 
 ```sh
