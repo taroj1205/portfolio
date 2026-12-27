@@ -17,6 +17,7 @@ import { MergeArt } from "./_components/merge-art";
 import { MochiArt } from "./_components/mochi-art";
 import { PauseArt } from "./_components/pause-art";
 import { ScaleArt } from "./_components/scale-art";
+import { ShakutoriArt } from "./_components/shakutori-art";
 import { SkipArt } from "./_components/skip-art";
 import { SparkArt } from "./_components/spark-art";
 import { langFromHeader } from "./_lib/i18n";
@@ -39,6 +40,8 @@ import { ROUNDS } from "./mebunryo/_lib/puzzles";
 import { copy as mizukiri } from "./mizukiri/_lib/copy";
 import { copy as mochitsuki } from "./mochitsuki/_lib/copy";
 import { copy as senko } from "./senko/_lib/copy";
+import { copy as shakutori } from "./shakutori/_lib/copy";
+import { stages } from "./shakutori/_lib/course";
 import { copy as tenbin } from "./tenbin/_lib/copy";
 import { items } from "./tenbin/_lib/items";
 
@@ -275,6 +278,23 @@ const GAMES: Game[] = [
       { en: "Challenge a friend", ja: "友だちに挑戦" },
     ],
     title: { en: kadouchi.en.name, ja: kadouchi.ja.name },
+  },
+  {
+    art: <ShakutoriArt />,
+    blurb: {
+      en: "A very long cat climbs a five-storey pagoda like an inchworm. Drag a paw to stretch, let go to grab, and hurry across walls and eaves before the paws tire and the cat falls all the way down.",
+      ja: "とても長いねこが、尺取虫みたいに五重塔をのぼる。足をなぞってのばし、離してつかむ。壁や軒下で足が疲れる前に進まないと、下まで落ちる。",
+    },
+    href: "/games/shakutori",
+    tags: [
+      { en: "Drag & stretch", ja: "なぞってのばす" },
+      {
+        en: `${stages.length - 1} heights to reach`,
+        ja: `${stages.length - 1}つの高さ`,
+      },
+      { en: "Challenge a friend", ja: "友だちに挑戦" },
+    ],
+    title: { en: shakutori.en.name, ja: shakutori.ja.name },
   },
 ];
 
