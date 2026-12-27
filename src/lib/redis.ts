@@ -6,11 +6,13 @@ const reply = z.union([
 ]);
 
 export const redis = async (...commands: string[][]) => {
-  const url = process.env.KV_REST_API_URL ?? "";
-  const token = process.env.KV_REST_API_TOKEN ?? "";
+  const url = process.env.UPSTASH_REDIS_REST_URL ?? "";
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN ?? "";
 
   if (url === "" || token === "") {
-    throw new Error("KV_REST_API_URL and KV_REST_API_TOKEN are not set.");
+    throw new Error(
+      "UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are not set."
+    );
   }
 
   const res = await fetch(`${url}/pipeline`, {

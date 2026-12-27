@@ -94,8 +94,8 @@ describe("Spotify queue", () => {
     calls.length = 0;
     queueStatus = 204;
     disconnectDuringRefresh = false;
-    vi.stubEnv("KV_REST_API_URL", "https://redis.test");
-    vi.stubEnv("KV_REST_API_TOKEN", "token");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.test");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
     vi.stubEnv("SPOTIFY_CLIENT_ID", "id");
     vi.stubEnv("SPOTIFY_CLIENT_SECRET", "secret");
     vi.spyOn(globalThis, "fetch").mockImplementation(

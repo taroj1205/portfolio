@@ -116,8 +116,8 @@ describe("song requests", () => {
     counters.clear();
     expiries.clear();
     hash.clear();
-    vi.stubEnv("KV_REST_API_URL", "https://redis.test");
-    vi.stubEnv("KV_REST_API_TOKEN", "token");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.test");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       assert.equal(url, "https://redis.test/pipeline");
 

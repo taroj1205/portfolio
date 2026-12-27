@@ -41,8 +41,8 @@ const reply = ([name = "", key = "", value = ""]: string[]) => {
 describe("listen access", () => {
   beforeEach(() => {
     store.clear();
-    vi.stubEnv("KV_REST_API_URL", "https://redis.test");
-    vi.stubEnv("KV_REST_API_TOKEN", "token");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.test");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
     vi.stubEnv("LISTEN_PASSWORD", "hunter2");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
       const commands = z
@@ -127,7 +127,7 @@ describe("listen access", () => {
     assert.equal(await roomOpens(room), false);
 
     vi.stubEnv("LISTEN_PASSWORD", "hunter2");
-    vi.stubEnv("KV_REST_API_TOKEN", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
     assert.equal(await roomOpens(room), false);
   });
 });
