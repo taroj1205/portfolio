@@ -11,10 +11,11 @@ import {
 } from "react";
 import { z } from "zod";
 
-import type { RequestState } from "../actions";
+import type { RemoveResult, RequestState } from "../actions";
 import { useListen } from "./listen-app";
 import { media, tone } from "./listen.stylex";
 import { look } from "./look";
+import { Thumb } from "./thumb";
 
 interface Picked {
   art: string;
@@ -24,19 +25,40 @@ interface Picked {
   title: string;
 }
 
-const sentItem = z.object({
-  art: z.string().optional(),
-  at: z.number(),
-  subtitle: z.string(),
-  title: z.string(),
-});
+interface QueueItem {
+  art: string | null;
+  artist: string | null;
+  from: string;
+  id: string;
+  playing: boolean;
+  queued: boolean;
+  song: string;
+  title: string;
+  track: { art: string; artist: string; title: string } | null;
+}
 
-type SentItem = z.infer<typeof sentItem>;
+const mineKey = z.object({ id: z.string(), token: z.string() });
 
-const SENT = "listen.sent";
+type MineKey = z.infer<typeof mineKey>;
+
+type Mine = QueueItem & { token: string };
+
+interface Requests {
+  played: QueueItem[];
+  waiting: QueueItem[];
+}
+
+interface RequestActions {
+  edit: (state: RequestState, data: FormData) => Promise<RequestState>;
+  remove: (id: string, token: string) => Promise<RemoveResult>;
+  send: (state: RequestState, data: FormData) => Promise<RequestState>;
+}
+
+const MINE = "listen.mine";
 const FROM = "listen.from";
-const MAX_SENT = 20;
+const MAX_MINE = 50;
 const SEARCH_DELAY_MS = 300;
+const UNDO_MS = 5000;
 
 const itunes = z.object({
   results: z.array(
@@ -196,15 +218,49 @@ const styles = stylex.create({
     marginTop: "0.65rem",
     paddingInline: "0.35rem",
   },
-  sentIcon: {
+  editing: {
     alignItems: "center",
-    backgroundColor: tone.fill,
+    color: tone.secondary,
+    display: "flex",
+    fontSize: "0.875rem",
+    fontWeight: 600,
+    gap: "0.75rem",
+    justifyContent: "space-between",
+    marginTop: "1.25rem",
+    paddingInline: "0.35rem",
+  },
+  editingTitle: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  groupEditing: {
+    marginTop: "0.6rem",
+  },
+  cancel: {
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    color: "#fff",
+    cursor: "pointer",
+    flexShrink: 0,
+    fontSize: "0.875rem",
+    fontWeight: 600,
+    padding: "0.35rem 0.4rem",
+  },
+  played: {
+    opacity: 0.6,
+  },
+  playingNote: {
     color: tone.green,
-    borderRadius: "50%",
-    display: "grid",
-    height: "2.9rem",
-    justifyItems: "center",
-    width: "2.9rem",
+  },
+  rowActions: {
+    display: "flex",
+    gap: "0.4rem",
+  },
+  rowButton: {
+    height: "2.4rem",
+    width: "2.4rem",
   },
 });
 
@@ -248,11 +304,11 @@ const storage = {
   },
 };
 
-const readSent = () => {
+const readMine = () => {
   try {
     const parsed = z
-      .array(sentItem)
-      .safeParse(JSON.parse(storage.get(SENT) ?? "[]"));
+      .array(mineKey)
+      .safeParse(JSON.parse(storage.get(MINE) ?? "[]"));
 
     return parsed.success ? parsed.data : [];
   } catch {
@@ -260,62 +316,68 @@ const readSent = () => {
   }
 };
 
-const sentListeners = new Set<() => void>();
-let sentCache: SentItem[] | null = null;
+const mineListeners = new Set<() => void>();
+let mineCache: MineKey[] | null = null;
 
-const notifySent = () => {
-  for (const listener of sentListeners) {
+const notifyMine = () => {
+  for (const listener of mineListeners) {
     listener();
   }
 };
 
-const syncSent = (event: StorageEvent) => {
-  if (event.key === SENT) {
-    sentCache = readSent();
-    notifySent();
+const syncMine = (event: StorageEvent) => {
+  if (event.key === MINE) {
+    mineCache = readMine();
+    notifyMine();
   }
 };
 
-const sentStore = {
-  add: (item: SentItem) => {
-    const stored = readSent();
-    const known = stored.length > 0 ? stored : (sentCache ?? []);
+const writeMine = (change: (keys: MineKey[]) => MineKey[]) => {
+  const stored = readMine();
+  const known = stored.length > 0 ? stored : (mineCache ?? []);
 
-    sentCache = [item, ...known.filter(({ at }) => at !== item.at)].slice(
-      0,
-      MAX_SENT
-    );
-    storage.set(SENT, JSON.stringify(sentCache));
-    notifySent();
+  mineCache = change(known).slice(0, MAX_MINE);
+  storage.set(MINE, JSON.stringify(mineCache));
+  notifyMine();
+};
+
+const mineStore = {
+  add: (key: MineKey) => {
+    writeMine((keys) => [key, ...keys.filter(({ id }) => id !== key.id)]);
+  },
+  drop: (id: string) => {
+    writeMine((keys) => keys.filter((key) => key.id !== id));
   },
   read: () => {
-    sentCache ??= readSent();
+    mineCache ??= readMine();
 
-    return sentCache;
+    return mineCache;
   },
   server: () => null,
   subscribe: (listener: () => void) => {
-    if (sentListeners.size === 0) {
-      addEventListener("storage", syncSent);
+    if (mineListeners.size === 0) {
+      addEventListener("storage", syncMine);
     }
 
-    sentListeners.add(listener);
+    mineListeners.add(listener);
 
     return () => {
-      sentListeners.delete(listener);
+      mineListeners.delete(listener);
 
-      if (sentListeners.size === 0) {
-        removeEventListener("storage", syncSent);
+      if (mineListeners.size === 0) {
+        removeEventListener("storage", syncMine);
       }
     };
   },
 };
 
+const JAPANESE = /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF66-\uFF9F]/u;
+
 const searchItunes = async (term: string, country: string) => {
   const url = new URL("https://itunes.apple.com/search");
 
   url.search = new URLSearchParams({
-    country,
+    country: JAPANESE.test(term) ? "JP" : country,
     entity: "song",
     limit: "6",
     media: "music",
@@ -338,10 +400,17 @@ const searchItunes = async (term: string, country: string) => {
 };
 
 export interface RequestCopy {
+  cancel: string;
+  edit: string;
+  edited: string;
+  editing: string;
   failed: string;
   from: string;
   fromHint: string;
   full: string;
+  gone: string;
+  inQueue: string;
+  locked: string;
   helperName: string;
   helperPick: string;
   invalid: string;
@@ -350,16 +419,24 @@ export interface RequestCopy {
   kindSpotify: string;
   kindYoutube: string;
   noMatches: string;
-  onList: string;
+  playedTitle: string;
+  playing: string;
+  queueEmpty: string;
+  queueFailed: string;
+  remove: string;
+  removeFailed: string;
+  removed: string;
   results: string;
+  save: string;
   send: string;
   sent: string;
-  sentEmpty: string;
   slow: string;
   song: string;
   songHint: string;
   title: string;
-  yours: string;
+  undo: string;
+  upNext: string;
+  you: string;
 }
 
 const initial: RequestState = { from: "", status: "idle" };
@@ -499,102 +576,304 @@ const Results = ({
   );
 };
 
-const SentList = ({ copy, locale }: { copy: RequestCopy; locale: string }) => {
-  const sent = useSyncExternalStore(
-    sentStore.subscribe,
-    sentStore.read,
-    sentStore.server
+const RowActions = ({
+  copy,
+  edit,
+  item,
+  remove,
+}: {
+  copy: RequestCopy;
+  edit: (item: Mine) => void;
+  item: Mine;
+  remove: (item: Mine) => void;
+}) => (
+  <span {...stylex.props(styles.rowActions)}>
+    <button
+      aria-label={`${copy.edit}: ${item.title}`}
+      onClick={() => {
+        edit(item);
+      }}
+      type="button"
+      {...stylex.props(look.icon, styles.rowButton)}
+    >
+      <svg
+        aria-hidden="true"
+        fill="none"
+        height="16"
+        viewBox="0 0 24 24"
+        width="16"
+      >
+        <path
+          d="M4.5 19.5h4l10-10a2.8 2.8 0 0 0-4-4l-10 10z"
+          stroke="currentColor"
+          strokeLinejoin="round"
+          strokeWidth="2.2"
+        />
+      </svg>
+    </button>
+    <button
+      aria-label={`${copy.remove}: ${item.title}`}
+      onClick={() => {
+        remove(item);
+      }}
+      type="button"
+      {...stylex.props(look.icon, styles.rowButton)}
+    >
+      <svg
+        aria-hidden="true"
+        fill="none"
+        height="15"
+        viewBox="0 0 24 24"
+        width="15"
+      >
+        <path
+          d="M6.5 6.5l11 11M17.5 6.5l-11 11"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeWidth="2.6"
+        />
+      </svg>
+    </button>
+  </span>
+);
+
+const subtitleOf = (item: QueueItem, mine: boolean, copy: RequestCopy) => {
+  let state = "";
+
+  if (item.playing) {
+    state = copy.playing;
+  } else if (item.queued) {
+    state = copy.inQueue;
+  }
+
+  return [item.artist ?? "", mine ? copy.you : item.from, state]
+    .filter((part) => part !== "")
+    .join(" · ");
+};
+
+const QueueRow = ({
+  actions,
+  copy,
+  divided,
+  item,
+  token,
+}: {
+  actions: { edit: (item: Mine) => void; remove: (item: Mine) => void } | null;
+  copy: RequestCopy;
+  divided: boolean;
+  item: QueueItem;
+  token: string | undefined;
+}) => {
+  const changeable =
+    actions !== null && token !== undefined && !item.queued && !item.playing;
+
+  return (
+    <li
+      {...stylex.props(
+        look.row,
+        divided && look.divided,
+        actions === null && styles.played
+      )}
+    >
+      <Thumb art={item.art} queued={item.queued} />
+      <span>
+        <span {...stylex.props(look.title)}>{item.title}</span>
+        <span
+          {...stylex.props(look.subtitle, item.playing && styles.playingNote)}
+        >
+          {subtitleOf(item, token !== undefined, copy)}
+        </span>
+      </span>
+      {changeable && (
+        <RowActions
+          copy={copy}
+          edit={actions.edit}
+          item={{ ...item, token }}
+          remove={actions.remove}
+        />
+      )}
+    </li>
+  );
+};
+
+const QueueList = ({
+  copy,
+  edit,
+  hidden,
+  remove,
+  requests,
+}: {
+  copy: RequestCopy;
+  edit: (item: Mine) => void;
+  hidden: ReadonlySet<string>;
+  remove: (item: Mine) => void;
+  requests: Requests | null;
+}) => {
+  const keys = useSyncExternalStore(
+    mineStore.subscribe,
+    mineStore.read,
+    mineStore.server
   );
 
-  if (sent === null) {
-    return null;
-  }
+  const tokens = new Map(keys?.map(({ id, token }) => [id, token]));
+  const waiting = requests?.waiting.filter(({ id }) => !hidden.has(id)) ?? [];
+  const played = requests?.played ?? [];
 
   return (
     <>
       <div {...stylex.props(look.sectionTitle)}>
-        <h3 {...stylex.props(look.sectionHeading)}>{copy.yours}</h3>
-        {sent.length > 0 && (
-          <span {...stylex.props(look.sectionNote)}>{sent.length}</span>
+        <h3 {...stylex.props(look.sectionHeading)}>{copy.upNext}</h3>
+        {waiting.length > 0 && (
+          <span {...stylex.props(look.sectionNote)}>{waiting.length}</span>
         )}
       </div>
       <ol {...stylex.props(look.glass, look.list)}>
-        {sent.length === 0 && (
-          <li {...stylex.props(look.empty)}>{copy.sentEmpty}</li>
+        {requests === null && (
+          <li {...stylex.props(look.empty)}>{copy.queueFailed}</li>
         )}
-        {sent.map((item, i) => (
-          <li key={item.at} {...stylex.props(look.row, i > 0 && look.divided)}>
-            {item.art === undefined ? (
-              <span {...stylex.props(styles.sentIcon)}>
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  width="16"
-                >
-                  <path
-                    d="M5 12.5l4.5 4.5L19 7.5"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2.6"
-                  />
-                </svg>
-              </span>
-            ) : (
-              <Image
-                alt=""
-                height={100}
-                src={item.art}
-                unoptimized
-                width={100}
-                {...stylex.props(look.thumb)}
-              />
-            )}
-            <span>
-              <span {...stylex.props(look.title)}>{item.title}</span>
-              <span {...stylex.props(look.subtitle)}>{item.subtitle}</span>
-            </span>
-            <time
-              dateTime={new Date(item.at).toISOString()}
-              {...stylex.props(look.time)}
-            >
-              {new Date(item.at).toLocaleTimeString(locale, {
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-            </time>
-          </li>
+        {requests !== null && waiting.length === 0 && (
+          <li {...stylex.props(look.empty)}>{copy.queueEmpty}</li>
+        )}
+        {waiting.map((item, i) => (
+          <QueueRow
+            actions={{ edit, remove }}
+            copy={copy}
+            divided={i > 0}
+            item={item}
+            key={item.id}
+            token={tokens.get(item.id)}
+          />
         ))}
       </ol>
+      {played.length > 0 && (
+        <>
+          <div {...stylex.props(look.sectionTitle)}>
+            <h3 {...stylex.props(look.sectionHeading)}>{copy.playedTitle}</h3>
+          </div>
+          <ol {...stylex.props(look.glass, look.list)}>
+            {played.map((item, i) => (
+              <QueueRow
+                actions={null}
+                copy={copy}
+                divided={i > 0}
+                item={item}
+                key={item.id}
+                token={tokens.get(item.id)}
+              />
+            ))}
+          </ol>
+        </>
+      )}
     </>
   );
 };
 
-const problemOf = (status: RequestState["status"], copy: RequestCopy) =>
-  status === "failed" ||
-  status === "full" ||
-  status === "invalid" ||
-  status === "slow"
-    ? copy[status]
-    : null;
+const useRemoval = (remove: RequestActions["remove"], copy: RequestCopy) => {
+  const { toast } = useListen();
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const timers = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    const pending = timers.current;
+
+    return () => {
+      for (const timer of pending.values()) {
+        clearTimeout(timer);
+      }
+    };
+  }, []);
+
+  const unhide = (id: string) => {
+    setHidden((current) => {
+      const next = new Set(current);
+      next.delete(id);
+
+      return next;
+    });
+  };
+
+  const finish = async (item: Mine) => {
+    try {
+      const result = await remove(item.id, item.token);
+
+      if (result === "done" || result === "gone") {
+        mineStore.drop(item.id);
+      } else {
+        const problems = {
+          failed: copy.removeFailed,
+          locked: copy.locked,
+          slow: copy.slow,
+        };
+
+        toast({ text: problems[result] });
+      }
+    } catch {
+      toast({ text: copy.removeFailed });
+    }
+
+    unhide(item.id);
+  };
+
+  const start = (item: Mine) => {
+    setHidden((current) => new Set(current).add(item.id));
+
+    timers.current.set(
+      item.id,
+      window.setTimeout(() => {
+        timers.current.delete(item.id);
+        void finish(item);
+      }, UNDO_MS)
+    );
+
+    toast({
+      text: copy.removed,
+      undo: {
+        label: copy.undo,
+        run: () => {
+          clearTimeout(timers.current.get(item.id));
+          timers.current.delete(item.id);
+          unhide(item.id);
+        },
+      },
+    });
+  };
+
+  return { hidden, start };
+};
+
+const problemOf = (status: RequestState["status"], copy: RequestCopy) => {
+  const problems: Record<RequestState["status"], string | null> = {
+    edited: null,
+    failed: copy.failed,
+    full: copy.full,
+    gone: copy.gone,
+    idle: null,
+    invalid: copy.invalid,
+    locked: copy.locked,
+    sent: null,
+    slow: copy.slow,
+  };
+
+  return problems[status];
+};
 
 export const RequestView = ({
-  action,
+  actions,
   copy,
   country,
-  locale,
+  requests,
 }: {
-  action: (state: RequestState, data: FormData) => Promise<RequestState>;
+  actions: RequestActions;
   copy: RequestCopy;
   country: string;
-  locale: string;
+  requests: Requests | null;
 }) => {
   const { active, toast } = useListen();
   const [song, setSong] = useState("");
   const [pick, setPick] = useState<Picked | null>(null);
   const [closed, setClosed] = useState(false);
+  const [editing, setEditing] = useState<Mine | null>(null);
+  const removal = useRemoval(actions.remove, copy);
   const input = useRef<HTMLInputElement>(null);
   const from = useRef<HTMLInputElement>(null);
   const resultsBox = useRef<HTMLDivElement>(null);
@@ -614,26 +893,31 @@ export const RequestView = ({
   const [state, formAction, pending] = useActionState(
     async (previous: RequestState, data: FormData) => {
       const submittedPick = pick;
-
-      const item: SentItem =
-        pick === null
-          ? { at: Date.now(), subtitle: kind ?? copy.onList, title: term }
-          : {
-              art: pick.thumb,
-              at: Date.now(),
-              subtitle: pick.artist,
-              title: pick.title,
-            };
+      const submittedEdit = editing;
 
       storage.set(FROM, from.current?.value.trim() ?? "");
 
-      const next = await action(previous, data);
+      const next = await (submittedEdit === null ? actions.send : actions.edit)(
+        previous,
+        data
+      );
 
-      if (next.status === "sent") {
-        sentStore.add(item);
+      if (next.mine !== undefined) {
+        mineStore.add(next.mine);
+      }
+
+      if (next.status === "sent" || next.status === "edited") {
         setSong((current) => (current.trim() === term ? "" : current));
         setPick((current) => (current === submittedPick ? null : current));
-        toast({ text: copy.sent });
+        toast({ text: next.status === "sent" ? copy.sent : copy.edited });
+      }
+
+      if (
+        next.status === "edited" ||
+        next.status === "gone" ||
+        next.status === "locked"
+      ) {
+        setEditing((current) => (current === submittedEdit ? null : current));
       }
 
       return next;
@@ -655,11 +939,53 @@ export const RequestView = ({
 
   const problem = problemOf(state.status, copy);
 
+  const startEdit = (item: Mine) => {
+    setEditing(item);
+    setSong(item.song);
+    setPick(
+      item.track === null
+        ? null
+        : { ...item.track, album: "", thumb: item.track.art }
+    );
+    setClosed(true);
+    input.current?.focus();
+  };
+
+  const stopEdit = () => {
+    setEditing(null);
+    setSong("");
+    setPick(null);
+  };
+
+  const removeItem = (item: Mine) => {
+    if (editing?.id === item.id) {
+      stopEdit();
+    }
+
+    removal.start(item);
+  };
+
   return (
     <div {...stylex.props(look.narrow)}>
       <h2 {...stylex.props(look.large)}>{copy.title}</h2>
       <p {...stylex.props(look.lead)}>{copy.intro}</p>
       <form action={formAction} autoComplete="off">
+        {editing !== null && (
+          <p {...stylex.props(styles.editing)}>
+            <span {...stylex.props(styles.editingTitle)}>
+              {copy.editing.replace("{title}", editing.title)}
+            </span>
+            <button
+              onClick={stopEdit}
+              type="button"
+              {...stylex.props(styles.cancel)}
+            >
+              {copy.cancel}
+            </button>
+            <input name="id" type="hidden" value={editing.id} />
+            <input name="token" type="hidden" value={editing.token} />
+          </p>
+        )}
         <div
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -671,7 +997,13 @@ export const RequestView = ({
           }}
           ref={resultsBox}
         >
-          <div {...stylex.props(look.glass, styles.group)}>
+          <div
+            {...stylex.props(
+              look.glass,
+              styles.group,
+              editing !== null && styles.groupEditing
+            )}
+          >
             <div {...stylex.props(styles.field)}>
               <label htmlFor="song" {...stylex.props(look.srOnly)}>
                 {copy.song}
@@ -727,7 +1059,7 @@ export const RequestView = ({
                 }
               />
               <button
-                aria-label={copy.send}
+                aria-label={editing === null ? copy.send : copy.save}
                 disabled={pending}
                 type="submit"
                 {...stylex.props(styles.send, term !== "" && styles.ready)}
@@ -814,7 +1146,13 @@ export const RequestView = ({
         </p>
       </form>
 
-      <SentList copy={copy} locale={locale} />
+      <QueueList
+        copy={copy}
+        edit={startEdit}
+        hidden={removal.hidden}
+        remove={removeItem}
+        requests={requests}
+      />
     </div>
   );
 };

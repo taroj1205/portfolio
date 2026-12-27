@@ -5,46 +5,44 @@ import { z } from "zod";
 
 import {
   addSongRequest,
+  changeSongRequest,
   claimQueue,
+  finishSongRequest,
   getSongRequest,
+  listPlayed,
   listSongRequests,
   markQueued,
   releaseQueue,
-  removeSongRequest,
+  saveSongOrder,
   track,
 } from "./song-requests";
 
 const counters = new Map<string, number>();
 const expiries = new Map<string, number>();
+const strings = new Map<string, string>();
 const hash = new Map<string, string>();
+const lists = new Map<string, string[]>();
 
-const run = (command: string, key: string, field: string, value: string) => {
+const run = (parts: string[]) => {
+  const [command = "", key = "", field = ""] = parts;
+
   switch (command) {
     case "SET": {
-      if (counters.has(key)) {
+      if (parts.includes("NX") && strings.has(key)) {
         return null;
       }
 
-      counters.set(key, 0);
+      strings.set(key, field);
 
       return "OK";
     }
 
-    case "INCR": {
-      const next = (counters.get(key) ?? 0) + 1;
-      counters.set(key, next);
-
-      return next;
+    case "GET": {
+      return strings.get(key) ?? null;
     }
 
-    case "HLEN": {
-      return hash.size;
-    }
-
-    case "HSET": {
-      hash.set(field, value);
-
-      return 1;
+    case "DEL": {
+      return Number(strings.delete(key));
     }
 
     case "HVALS": {
@@ -55,12 +53,8 @@ const run = (command: string, key: string, field: string, value: string) => {
       return hash.get(field) ?? null;
     }
 
-    case "HDEL": {
-      return Number(hash.delete(field));
-    }
-
-    case "DEL": {
-      return Number(counters.delete(key));
+    case "LRANGE": {
+      return lists.get(key) ?? [];
     }
 
     default: {
@@ -69,36 +63,86 @@ const run = (command: string, key: string, field: string, value: string) => {
   }
 };
 
-const evaluate = (command: string[]) => {
-  const [, script = "", , key = "", first = "", second = "", third = ""] =
-    command;
+const hit = (key: string, seconds: string) => {
+  const next = (counters.get(key) ?? 0) + 1;
+  counters.set(key, next);
 
-  if (script.includes("INCR")) {
-    const next = (counters.get(key) ?? 0) + 1;
-    counters.set(key, next);
-
-    if (!expiries.has(key)) {
-      expiries.set(key, Number(first));
-    }
-
-    return next;
+  if (!expiries.has(key)) {
+    expiries.set(key, Number(seconds));
   }
 
-  if (script.includes("HLEN")) {
-    if (hash.size >= Number(first)) {
-      return 0;
-    }
+  return next;
+};
 
-    hash.set(second, third);
-
-    return 1;
-  }
-
-  if (!hash.has(first)) {
+const addIfRoom = (limit: string, id: string, json: string) => {
+  if (hash.size >= Number(limit)) {
     return 0;
   }
 
-  hash.set(first, second);
+  hash.set(id, json);
+
+  return 1;
+};
+
+const changeIfSame = (args: string[]) => {
+  const [claim = "", id = "", expected = "", next = "", checkClaim = ""] = args;
+
+  if (checkClaim === "1" && strings.has(claim)) {
+    return -1;
+  }
+
+  if (hash.get(id) !== expected) {
+    return 0;
+  }
+
+  if (next === "") {
+    hash.delete(id);
+  } else {
+    hash.set(id, next);
+  }
+
+  return 1;
+};
+
+const finish = (args: string[]) => {
+  const [played = "", id = "", json = "", kept = ""] = args;
+
+  if (!hash.delete(id)) {
+    return 0;
+  }
+
+  lists.set(
+    played,
+    [json, ...(lists.get(played) ?? [])].slice(0, Number(kept))
+  );
+
+  return 1;
+};
+
+const evaluate = ([, script = "", , key = "", ...args]: string[]) => {
+  if (script.includes("INCR")) {
+    return hit(key, args[0] ?? "");
+  }
+
+  if (script.includes("HLEN")) {
+    return addIfRoom(args[0] ?? "", args[1] ?? "", args[2] ?? "");
+  }
+
+  if (script.includes("ARGV[4]")) {
+    return changeIfSame(args);
+  }
+
+  if (script.includes("LPUSH")) {
+    return finish(args);
+  }
+
+  const [id = "", json = ""] = args;
+
+  if (!hash.has(id)) {
+    return 0;
+  }
+
+  hash.set(id, json);
 
   return 1;
 };
@@ -111,11 +155,35 @@ const request = async (from: string, ip: string, song: string) => {
   return result.status;
 };
 
+const sent = async (song: string, ip = "1") => {
+  const result = await addSongRequest({ from: "", ip, song });
+
+  if (result.status !== "sent") {
+    throw new Error(`Expected the request to be sent, got ${result.status}`);
+  }
+
+  return result;
+};
+
+const songs = async () => {
+  const requests = await listSongRequests();
+
+  return requests.map(({ song }) => song);
+};
+
+const statusOf = async (change: Parameters<typeof changeSongRequest>[0]) => {
+  const result = await changeSongRequest(change);
+
+  return result.status;
+};
+
 describe("song requests", () => {
   beforeEach(() => {
     counters.clear();
     expiries.clear();
+    strings.clear();
     hash.clear();
+    lists.clear();
     vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.test");
     vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
@@ -126,15 +194,7 @@ describe("song requests", () => {
       return await Promise.resolve(
         Response.json(
           body.map((command) => ({
-            result:
-              command[0] === "EVAL"
-                ? evaluate(command)
-                : run(
-                    command[0] ?? "",
-                    command[1] ?? "",
-                    command[2] ?? "",
-                    command[3] ?? ""
-                  ),
+            result: command[0] === "EVAL" ? evaluate(command) : run(command),
           }))
         )
       );
@@ -146,21 +206,29 @@ describe("song requests", () => {
     vi.restoreAllMocks();
   });
 
-  it("lists requests oldest first and removes played ones", async () => {
+  it("lists requests oldest first and moves played ones to the history", async () => {
     vi.spyOn(Date, "now").mockReturnValueOnce(2000).mockReturnValueOnce(1000);
     await request("Aki", "1.1.1.1", "Later");
     await request("", "1.1.1.1", "Earlier");
 
-    const [first, second] = await listSongRequests();
-    assert.equal(first?.song, "Earlier");
-    assert.equal(second?.song, "Later");
+    const [first] = await listSongRequests();
+    assert.deepEqual(await songs(), ["Earlier", "Later"]);
 
-    await removeSongRequest(first?.id ?? "");
-    const left = await listSongRequests();
+    if (first === undefined) {
+      return;
+    }
+
+    await finishSongRequest(first);
+    await finishSongRequest(first);
+
+    assert.deepEqual(await songs(), ["Later"]);
+
+    const played = await listPlayed();
     assert.deepEqual(
-      left.map(({ song }) => song),
-      ["Later"]
+      played.map(({ song }) => song),
+      ["Earlier"]
     );
+    assert.equal(played[0]?.secret, undefined);
   });
 
   it("slows one address down after ten requests a minute", async () => {
@@ -187,21 +255,18 @@ describe("song requests", () => {
     assert.equal(await request("", "new", "101"), "full");
   });
 
-  it("marks a request queued only while it is still waiting", async () => {
-    const added = await addSongRequest({ from: "", ip: "1", song: "Song" });
-    assert.equal(added.status, "sent");
+  it("marks a request queued with its Spotify track only while it is still waiting", async () => {
+    const { request: added } = await sent("Song");
 
-    if (added.status !== "sent") {
-      return;
-    }
-
-    await markQueued(added.request);
-    const marked = await getSongRequest(added.request.id);
+    await markQueued(added, "spotify:track:abc");
+    const marked = await getSongRequest(added.id);
     assert.equal(marked?.spotify, "queued");
+    assert.equal(marked?.uri, "spotify:track:abc");
+    assert.ok((marked?.queuedAt ?? 0) > 0);
 
-    await removeSongRequest(added.request.id);
-    await markQueued(added.request);
-    assert.equal(await getSongRequest(added.request.id), null);
+    hash.delete(added.id);
+    await markQueued(added, "spotify:track:abc");
+    assert.equal(await getSongRequest(added.id), null);
   });
 
   it("only keeps cover art from Apple's image servers", () => {
@@ -253,5 +318,82 @@ describe("song requests", () => {
 
     await releaseQueue("id");
     assert.equal(await claimQueue("id"), true);
+  });
+
+  it("lets only the sender edit or remove their request", async () => {
+    const { request: added, token } = await sent("Plastic Lov");
+    const change = { from: "Aki", song: "Plastic Love", track: undefined };
+
+    assert.deepEqual(
+      await changeSongRequest({
+        by: { token: "guess" },
+        change,
+        id: added.id,
+      }),
+      { status: "gone" }
+    );
+
+    const edited = await changeSongRequest({
+      by: { token },
+      change,
+      id: added.id,
+    });
+
+    const saved = await getSongRequest(added.id);
+
+    assert.equal(edited.status, "done");
+    assert.equal(saved?.song, "Plastic Love");
+    assert.equal(saved?.from, "Aki");
+
+    assert.equal(
+      await statusOf({ by: { token }, change: "remove", id: added.id }),
+      "done"
+    );
+    assert.deepEqual(await songs(), []);
+  });
+
+  it("locks a request once it is on its way to Spotify, except for the owner", async () => {
+    const { request: added, token } = await sent("Song");
+    const change = { song: "Other" };
+
+    await claimQueue(added.id);
+    assert.deepEqual(
+      await changeSongRequest({ by: { token }, change, id: added.id }),
+      { status: "locked" }
+    );
+
+    await markQueued(added, "spotify:track:abc");
+    await releaseQueue(added.id);
+    assert.deepEqual(
+      await changeSongRequest({
+        by: { token },
+        change: "remove",
+        id: added.id,
+      }),
+      { status: "locked" }
+    );
+
+    assert.equal(await statusOf({ by: "owner", change, id: added.id }), "done");
+
+    const revised = await getSongRequest(added.id);
+    assert.equal(revised?.song, "Other");
+  });
+
+  it("keeps the order the owner sets and puts new requests at the end", async () => {
+    vi.spyOn(Date, "now")
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(2)
+      .mockReturnValueOnce(3)
+      .mockReturnValueOnce(4);
+
+    const { request: a } = await sent("A");
+    const { request: b } = await sent("B");
+    const { request: c } = await sent("C");
+
+    await saveSongOrder([c.id, "gone", a.id, b.id]);
+    assert.deepEqual(await songs(), ["C", "A", "B"]);
+
+    await sent("D");
+    assert.deepEqual(await songs(), ["C", "A", "B", "D"]);
   });
 });

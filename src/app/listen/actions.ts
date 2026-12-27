@@ -9,11 +9,14 @@ import { z } from "zod";
 import { checkPassword, replaceRoom, roomOpens } from "@/lib/listen-access";
 import {
   addSongRequest,
+  changeSongRequest,
   claimQueue,
+  finishSongRequest,
   getSongRequest,
   markQueued,
   releaseQueue,
-  removeSongRequest,
+  saveSongOrder,
+  tooFast,
   track,
 } from "@/lib/song-requests";
 import type { SongRequest } from "@/lib/song-requests";
@@ -30,8 +33,20 @@ import { clientIp, endSession, signedIn, startSession } from "./session";
 
 export interface RequestState {
   from: string;
-  status: "failed" | "full" | "idle" | "invalid" | "sent" | "slow";
+  mine?: { id: string; token: string };
+  status:
+    | "edited"
+    | "failed"
+    | "full"
+    | "gone"
+    | "idle"
+    | "invalid"
+    | "locked"
+    | "sent"
+    | "slow";
 }
+
+export type RemoveResult = "done" | "failed" | "gone" | "locked" | "slow";
 
 const text = z.string().catch("");
 
@@ -57,6 +72,11 @@ const picked = z
   .optional()
   .catch(undefined);
 
+const mine = z.object({
+  id: z.uuid(),
+  token: z.string().min(1).max(100),
+});
+
 export interface SignInState {
   status: "failed" | "idle" | "slow" | "wrong";
 }
@@ -67,33 +87,45 @@ const owner = async () => {
   }
 };
 
-const queueOnce = async (request: SongRequest) => {
-  if (request.spotify === "queued" || !(await claimQueue(request.id))) {
+const queueClaimed = async (id: string) => {
+  const request = await getSongRequest(id);
+
+  if (request === null) {
+    return "gone";
+  }
+
+  if (request.spotify === "queued") {
     return "queued";
   }
 
-  let result: Awaited<ReturnType<typeof queueOnSpotify>>;
+  const result = await queueOnSpotify(request);
 
-  try {
-    result = await queueOnSpotify(request);
-  } catch (error) {
-    await releaseQueue(request.id);
-    throw error;
-  }
+  if (result.status !== "queued") {
+    await releaseQueue(id);
 
-  if (result !== "queued") {
-    await releaseQueue(request.id);
-
-    return result;
+    return result.status;
   }
 
   try {
-    await markQueued(request);
+    await markQueued(request, result.uri);
   } catch (error) {
     console.error("Saving the Spotify mark failed:", error);
   }
 
-  return result;
+  return result.status;
+};
+
+const queueOnce = async (id: string) => {
+  if (!(await claimQueue(id))) {
+    return "queued";
+  }
+
+  try {
+    return await queueClaimed(id);
+  } catch (error) {
+    await releaseQueue(id);
+    throw error;
+  }
 };
 
 const autoQueue = async (request: SongRequest) => {
@@ -104,18 +136,36 @@ const autoQueue = async (request: SongRequest) => {
   const spotify = await spotifyStatus();
 
   if (spotify.connected && spotify.auto) {
-    await queueOnce(request);
+    await queueOnce(request.id);
   }
 };
 
-const roomState = async (key: string) => {
+const autoQueueLater = (request: SongRequest) => {
+  after(async () => {
+    try {
+      await autoQueue(request);
+    } catch (error) {
+      console.error("Auto queue on Spotify failed:", error);
+    }
+  });
+};
+
+const roomReachable = async (key: string) => {
+  let open: boolean;
+
   try {
-    return (await roomOpens(key)) ? "open" : "closed";
+    open = await roomOpens(key);
   } catch (error) {
     console.error("Room lookup failed:", error);
 
-    return "unknown";
+    return false;
   }
+
+  if (!open) {
+    throw new Error("This listen link no longer works.");
+  }
+
+  return true;
 };
 
 export const requestSong = async (
@@ -124,13 +174,8 @@ export const requestSong = async (
   data: FormData
 ): Promise<RequestState> => {
   const from = text.parse(data.get("from"));
-  const room = await roomState(key);
 
-  if (room === "closed") {
-    throw new Error("This listen link no longer works.");
-  }
-
-  if (room === "unknown") {
+  if (!(await roomReachable(key))) {
     return { from, status: "failed" };
   }
 
@@ -149,15 +194,14 @@ export const requestSong = async (
     });
 
     if (result.status === "sent") {
-      after(async () => {
-        try {
-          await autoQueue(result.request);
-        } catch (error) {
-          console.error("Auto queue on Spotify failed:", error);
-        }
-      });
+      autoQueueLater(result.request);
+      refresh();
 
-      return { from, status: "sent" };
+      return {
+        from,
+        mine: { id: result.request.id, token: result.token },
+        status: "sent",
+      };
     }
 
     return { from, status: result.status };
@@ -165,6 +209,98 @@ export const requestSong = async (
     console.error("Song request failed:", error);
 
     return { from, status: "failed" };
+  }
+};
+
+export const editRequest = async (
+  key: string,
+  _: RequestState,
+  data: FormData
+): Promise<RequestState> => {
+  const from = text.parse(data.get("from"));
+
+  if (!(await roomReachable(key))) {
+    return { from, status: "failed" };
+  }
+
+  const owned = mine.safeParse({
+    id: data.get("id"),
+    token: data.get("token"),
+  });
+
+  const parsed = fields.safeParse({ from, song: text.parse(data.get("song")) });
+
+  if (!owned.success || !parsed.success) {
+    return { from, status: "invalid" };
+  }
+
+  try {
+    if (await tooFast(await clientIp())) {
+      return { from, status: "slow" };
+    }
+
+    const result = await changeSongRequest({
+      by: { token: owned.data.token },
+      change: {
+        ...parsed.data,
+        track: picked.parse(data.get("track") ?? undefined),
+      },
+      id: owned.data.id,
+    });
+
+    if (result.status !== "done") {
+      return { from, status: result.status };
+    }
+
+    if (result.request !== null) {
+      autoQueueLater(result.request);
+    }
+
+    refresh();
+
+    return { from, status: "edited" };
+  } catch (error) {
+    console.error("Editing a request failed:", error);
+
+    return { from, status: "failed" };
+  }
+};
+
+export const removeRequest = async (
+  key: string,
+  id: string,
+  token: string
+): Promise<RemoveResult> => {
+  if (!(await roomReachable(key))) {
+    return "failed";
+  }
+
+  const owned = mine.safeParse({ id, token });
+
+  if (!owned.success) {
+    return "gone";
+  }
+
+  try {
+    if (await tooFast(await clientIp())) {
+      return "slow";
+    }
+
+    const result = await changeSongRequest({
+      by: { token: owned.data.token },
+      change: "remove",
+      id: owned.data.id,
+    });
+
+    if (result.status === "done") {
+      refresh();
+    }
+
+    return result.status;
+  } catch (error) {
+    console.error("Removing a request failed:", error);
+
+    return "failed";
   }
 };
 
@@ -209,21 +345,43 @@ export const newRoom = async () => {
 
 export const finishRequest = async (id: string) => {
   await owner();
-  await removeSongRequest(z.uuid().parse(id));
+
+  const request = await getSongRequest(z.uuid().parse(id));
+
+  if (request !== null) {
+    await finishSongRequest(request);
+  }
+
   refresh();
+};
+
+export const reorderRequests = async (ids: string[]) => {
+  await owner();
+  await saveSongOrder(z.array(z.uuid()).parse(ids));
+  refresh();
+};
+
+export const reviseRequest = async (id: string, song: string) => {
+  await owner();
+
+  const result = await changeSongRequest({
+    by: "owner",
+    change: { song: fields.shape.song.parse(song), track: undefined },
+    id: z.uuid().parse(id),
+  });
+
+  refresh();
+
+  return result.status;
 };
 
 export const queueRequest = async (id: string) => {
   await owner();
 
-  const request = await getSongRequest(z.uuid().parse(id));
-
-  if (request === null) {
-    return "gone";
-  }
+  const requestId = z.uuid().parse(id);
 
   try {
-    const result = await queueOnce(request);
+    const result = await queueOnce(requestId);
 
     if (result === "queued") {
       refresh();

@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { spotifyNowPlaying, spotifyRecent } from "./spotify";
 
-const HISTORY = 6;
+const RECENT = 20;
 
 export interface Track {
   album: string;
@@ -29,7 +29,7 @@ export const readNowPlaying = async (): Promise<Track[]> => {
     quietly("Spotify now playing", spotifyNowPlaying, null),
     quietly(
       "Spotify recently played",
-      async () => await spotifyRecent(HISTORY),
+      async () => await spotifyRecent(RECENT),
       []
     ),
   ]);
@@ -45,7 +45,7 @@ export const readNowPlaying = async (): Promise<Track[]> => {
       i > 0 || track.name !== now.name || track.artist !== now.artist
   );
 
-  return [{ ...now, playedAt: null }, ...rest].slice(0, HISTORY);
+  return [{ ...now, playedAt: null }, ...rest];
 };
 
 export const getNowPlaying = unstable_cache(

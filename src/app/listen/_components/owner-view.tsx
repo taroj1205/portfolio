@@ -1,7 +1,9 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
+import { DragDropProvider } from "@dnd-kit/react";
+import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import * as stylex from "@stylexjs/stylex";
-import Image from "next/image";
 import {
   useEffect,
   useOptimistic,
@@ -10,17 +12,23 @@ import {
   useTransition,
 } from "react";
 
+import { moveItem, moveTo } from "@/lib/song-queue";
+import type { Move } from "@/lib/song-queue";
+
 import { useListen } from "./listen-app";
 import { ease, media, tone } from "./listen.stylex";
 import { look } from "./look";
+import { Thumb } from "./thumb";
 
 export interface OwnerRequest {
   art: string | null;
   id: string;
   link: string | null;
   meta: string;
+  playing: boolean;
   queueable: boolean;
   queued: boolean;
+  song: string;
   spotifySearch: string;
   title: string;
   youtubeSearch: string;
@@ -29,6 +37,7 @@ export interface OwnerRequest {
 export interface OwnerCopy {
   autoHint: string;
   autoLabel: string;
+  cancel: string;
   connect: string;
   connectFailed: string;
   connectHint: string;
@@ -37,32 +46,53 @@ export interface OwnerCopy {
   copied: string;
   disconnect: string;
   done: string;
+  down: string;
+  drag: string;
+  edit: string;
+  editFailed: string;
   empty: string;
   failedLoad: string;
   intro: string;
   linkFailed: string;
   linkTitle: string;
   makeLink: string;
+  more: string;
   newLink: string;
   newLinkConfirm: string;
   newLinkDone: string;
+  next: string;
   noLink: string;
   open: string;
   played: string;
   playedFailed: string;
+  playing: string;
   queue: string;
   queued: string;
   result: Record<
     "disconnected" | "failed" | "gone" | "idle" | "missing" | "queued",
     string
   >;
+  save: string;
   search: string;
   share: string;
   signOut: string;
   spotify: string;
   title: string;
   undo: string;
+  up: string;
   youtube: string;
+}
+
+interface OwnerActions {
+  connect: () => Promise<void>;
+  finish: (id: string) => Promise<void>;
+  newRoom: () => Promise<void>;
+  queue: (id: string) => Promise<keyof OwnerCopy["result"]>;
+  reorder: (ids: string[]) => Promise<void>;
+  revise: (id: string, song: string) => Promise<"done" | "gone" | "locked">;
+  switchAuto: (on: boolean) => Promise<void>;
+  signOut: () => Promise<void>;
+  unlink: () => Promise<void>;
 }
 
 const UNDO_MS = 5000;
@@ -192,60 +222,50 @@ const styles = stylex.create({
     justifyContent: "center",
     marginTop: "2rem",
   },
-  request: {
-    alignItems: "start",
-    display: "grid",
-    gap: "0.75rem 0.85rem",
-    gridTemplateColumns: "minmax(0, 1fr)",
-    padding: "0.85rem 0.6rem 0.85rem 0.85rem",
-    position: "relative",
+  dragging: {
+    backgroundColor: "rgb(52 46 66)",
+    borderRadius: 16,
+    boxShadow: "0 16px 40px rgb(0 0 0 / 0.4)",
+    zIndex: 1,
   },
-  withArt: {
-    gridTemplateColumns: "2.9rem minmax(0, 1fr)",
-  },
-  meta: {
-    color: tone.secondary,
-    display: "block",
-    fontSize: "0.875rem",
-    lineHeight: 1.35,
-    marginTop: "0.15rem",
-  },
-  requestDivided: {
-    "::before": {
-      borderTopColor: tone.hairline,
-      borderTopStyle: "solid",
-      borderTopWidth: 0.5,
-      content: '""',
-      left: "0.85rem",
-      position: "absolute",
-      right: 0,
-      top: 0,
-    },
-  },
-  requestTitle: {
-    display: "block",
-    fontSize: "1.0625rem",
-    fontWeight: 600,
-    letterSpacing: "-0.014em",
-    overflowWrap: "anywhere",
-  },
-  actions: {
+  trailing: {
+    alignItems: "center",
     display: "flex",
-    flexWrap: "wrap",
-    gap: "0.45rem",
-    gridColumn: "-2 / -1",
+    gap: "0.15rem",
+  },
+  rowButton: {
+    alignItems: "center",
+    borderRadius: "50%",
+    borderWidth: 0,
+    cursor: "pointer",
+    display: "grid",
+    flexShrink: 0,
+    height: "2.4rem",
+    justifyItems: "center",
+    padding: 0,
+    transform: { default: null, ":active": "scale(0.88)" },
+    transitionDuration: "150ms",
+    transitionProperty: "background-color, transform",
+    width: "2.4rem",
+  },
+  quiet: {
+    backgroundColor: {
+      default: "transparent",
+      [media.hover]: { default: "transparent", ":hover": tone.fill },
+    },
+    color: tone.secondary,
+  },
+  handle: {
+    cursor: { default: "grab", ":active": "grabbing" },
+    touchAction: "none",
   },
   done: {
     backgroundColor: {
-      default: "#fff",
-      [media.hover]: { default: "#fff", ":hover": "#e9e4f2" },
+      default: "transparent",
+      [media.hover]: { default: "transparent", ":hover": tone.green },
     },
-    color: tone.ink,
-  },
-  queuedIcon: {
-    backgroundColor: "rgb(48 209 88 / 0.22)",
-    color: tone.green,
-    cursor: "default",
+    boxShadow: "inset 0 0 0 1.5px rgb(255 255 255 / 0.32)",
+    color: "#fff",
   },
   spotifyMark: {
     "--color-mark-ink": "#0b0b0b",
@@ -255,7 +275,90 @@ const styles = stylex.create({
     "--color-mark-ink": "#fff",
     color: "#ff0033",
   },
+  playingMeta: {
+    color: tone.green,
+    fontWeight: 600,
+  },
+  editForm: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "0.45rem",
+  },
+  editInput: {
+    backgroundColor: tone.fill,
+    borderRadius: 10,
+    borderWidth: 0,
+    flexBasis: "100%",
+    fontSize: "1rem",
+    minWidth: 0,
+    outlineColor: "rgb(255 255 255 / 0.6)",
+    outlineStyle: { default: "none", ":focus-visible": "solid" },
+    outlineWidth: 2,
+    padding: "0.6rem 0.75rem",
+  },
+  popup: {
+    backgroundColor: "rgb(28 26 34 / 0.92)",
+    backdropFilter: "blur(24px) saturate(1.6)",
+    borderColor: tone.hairline,
+    borderRadius: 16,
+    borderStyle: "solid",
+    borderWidth: 0.5,
+    boxShadow: "0 18px 50px rgb(0 0 0 / 0.45)",
+    minWidth: "13rem",
+    outlineStyle: "none",
+    padding: "0.35rem",
+    transformOrigin: "var(--transform-origin)",
+    transitionDuration: "160ms",
+    transitionProperty: "opacity, transform",
+    transitionTimingFunction: ease.spring,
+  },
+  popupHidden: {
+    opacity: 0,
+    transform: { default: "none", [media.motion]: "scale(0.94)" },
+  },
+  item: {
+    alignItems: "center",
+    borderRadius: 11,
+    color: "#fff",
+    cursor: "pointer",
+    display: "flex",
+    fontSize: "0.9375rem",
+    fontWeight: 500,
+    gap: "0.6rem",
+    outlineStyle: "none",
+    padding: "0.65rem 0.75rem",
+    textDecoration: "none",
+    userSelect: "none",
+  },
+  itemHighlighted: {
+    backgroundColor: tone.fillStrong,
+  },
+  itemDisabled: {
+    color: tone.tertiary,
+    cursor: "default",
+  },
+  separator: {
+    backgroundColor: tone.hairline,
+    height: 0.5,
+    marginBlock: "0.3rem",
+    marginInline: "0.6rem",
+  },
 });
+
+const popupClass = (state: { transitionStatus: string | undefined }) =>
+  stylex.props(
+    styles.popup,
+    (state.transitionStatus === "starting" ||
+      state.transitionStatus === "ending") &&
+      styles.popupHidden
+  ).className;
+
+const itemClass = (state: { disabled?: boolean; highlighted: boolean }) =>
+  stylex.props(
+    styles.item,
+    state.highlighted && styles.itemHighlighted,
+    state.disabled === true && styles.itemDisabled
+  ).className;
 
 const SpotifyMark = () => (
   <svg
@@ -563,6 +666,307 @@ const RoomCard = ({
   );
 };
 
+const RowMenu = ({
+  copy,
+  first,
+  last,
+  move,
+  queue,
+  request,
+  startEdit,
+}: {
+  copy: OwnerCopy;
+  first: boolean;
+  last: boolean;
+  move: (move: Move) => void;
+  queue: (() => void) | null;
+  request: OwnerRequest;
+  startEdit: () => void;
+}) => (
+  <Menu.Root>
+    <Menu.Trigger
+      aria-label={copy.more.replace("{title}", request.title)}
+      {...stylex.props(styles.rowButton, styles.quiet)}
+    >
+      <svg aria-hidden="true" height="18" viewBox="0 0 24 24" width="18">
+        <circle cx="5.5" cy="12" fill="currentColor" r="1.9" />
+        <circle cx="12" cy="12" fill="currentColor" r="1.9" />
+        <circle cx="18.5" cy="12" fill="currentColor" r="1.9" />
+      </svg>
+    </Menu.Trigger>
+    <Menu.Portal>
+      <Menu.Positioner align="end" sideOffset={6}>
+        <Menu.Popup className={popupClass}>
+          {queue !== null && (
+            <>
+              <Menu.Item className={itemClass} onClick={queue}>
+                <SpotifyMark />
+                {copy.queue}
+              </Menu.Item>
+              <Menu.Separator {...stylex.props(styles.separator)} />
+            </>
+          )}
+          <Menu.Item
+            className={itemClass}
+            disabled={first}
+            onClick={() => {
+              move("next");
+            }}
+          >
+            {copy.next}
+          </Menu.Item>
+          <Menu.Item
+            className={itemClass}
+            disabled={first}
+            onClick={() => {
+              move("up");
+            }}
+          >
+            {copy.up}
+          </Menu.Item>
+          <Menu.Item
+            className={itemClass}
+            disabled={last}
+            onClick={() => {
+              move("down");
+            }}
+          >
+            {copy.down}
+          </Menu.Item>
+          <Menu.Item className={itemClass} onClick={startEdit}>
+            {copy.edit}
+          </Menu.Item>
+          <Menu.Separator {...stylex.props(styles.separator)} />
+          {request.link === null ? (
+            <>
+              <Menu.LinkItem
+                className={itemClass}
+                closeOnClick
+                href={request.spotifySearch}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <SpotifyMark />
+                {copy.search}
+              </Menu.LinkItem>
+              <Menu.LinkItem
+                className={itemClass}
+                closeOnClick
+                href={request.youtubeSearch}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <YoutubeMark />
+                {copy.youtube}
+              </Menu.LinkItem>
+            </>
+          ) : (
+            <Menu.LinkItem
+              className={itemClass}
+              closeOnClick
+              href={request.link}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {copy.open}
+            </Menu.LinkItem>
+          )}
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  </Menu.Root>
+);
+
+const EditTitle = ({
+  copy,
+  request,
+  revise,
+  stop,
+}: {
+  copy: OwnerCopy;
+  request: OwnerRequest;
+  revise: OwnerActions["revise"];
+  stop: () => void;
+}) => {
+  const { toast } = useListen();
+  const [saving, startSaving] = useTransition();
+  const field = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        const song = field.current?.value ?? "";
+
+        startSaving(async () => {
+          const result = await revise(request.id, song).catch(
+            () => "failed" as const
+          );
+
+          if (result === "done") {
+            stop();
+          } else {
+            toast({
+              text: result === "gone" ? copy.result.gone : copy.editFailed,
+            });
+          }
+        });
+      }}
+      {...stylex.props(styles.editForm)}
+    >
+      <input
+        aria-label={copy.edit}
+        defaultValue={request.song}
+        maxLength={200}
+        name="song"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            stop();
+          }
+        }}
+        ref={field}
+        required
+        {...stylex.props(styles.editInput)}
+      />
+      <button disabled={saving} type="submit" {...stylex.props(look.pill)}>
+        {copy.save}
+      </button>
+      <button onClick={stop} type="button" {...stylex.props(styles.textButton)}>
+        {copy.cancel}
+      </button>
+    </form>
+  );
+};
+
+const metaOf = (request: OwnerRequest, copy: OwnerCopy) => {
+  if (request.playing) {
+    return `${copy.playing} · ${request.meta}`;
+  }
+
+  return request.queued ? `${request.meta} · ${copy.queued}` : request.meta;
+};
+
+const RequestRow = ({
+  actions,
+  connected,
+  copy,
+  index,
+  last,
+  move,
+  played,
+  queue,
+  request,
+}: {
+  actions: OwnerActions;
+  connected: boolean;
+  copy: OwnerCopy;
+  index: number;
+  last: boolean;
+  move: (id: string, move: Move) => void;
+  played: (id: string) => void;
+  queue: (id: string) => void;
+  request: OwnerRequest;
+}) => {
+  const [editing, setEditing] = useState(false);
+
+  const { handleRef, isDragging, ref } = useSortable({
+    id: request.id,
+    index,
+  });
+
+  return (
+    <li
+      ref={ref}
+      {...stylex.props(
+        look.row,
+        index > 0 && look.divided,
+        isDragging && styles.dragging
+      )}
+    >
+      <Thumb art={request.art} queued={request.queued} />
+      {editing ? (
+        <EditTitle
+          copy={copy}
+          request={request}
+          revise={actions.revise}
+          stop={() => {
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <span>
+          <span {...stylex.props(look.title)}>{request.title}</span>
+          <span
+            {...stylex.props(
+              look.subtitle,
+              request.playing && styles.playingMeta
+            )}
+          >
+            {metaOf(request, copy)}
+          </span>
+        </span>
+      )}
+      <span {...stylex.props(styles.trailing)}>
+        <button
+          aria-label={copy.done}
+          onClick={() => {
+            played(request.id);
+          }}
+          type="button"
+          {...stylex.props(styles.rowButton, styles.done)}
+        >
+          <CheckMark />
+        </button>
+        <RowMenu
+          copy={copy}
+          first={index === 0}
+          last={last}
+          move={(how) => {
+            move(request.id, how);
+          }}
+          queue={
+            request.queueable && !request.queued && connected
+              ? () => {
+                  queue(request.id);
+                }
+              : null
+          }
+          request={request}
+          startEdit={() => {
+            setEditing(true);
+          }}
+        />
+        <button
+          aria-label={copy.drag.replace("{title}", request.title)}
+          ref={handleRef}
+          type="button"
+          {...stylex.props(styles.rowButton, styles.quiet, styles.handle)}
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="18"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <path
+              d="M5 8h14M5 12h14M5 16h14"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeWidth="2"
+            />
+          </svg>
+        </button>
+      </span>
+    </li>
+  );
+};
+
 export const OwnerView = ({
   actions,
   copy,
@@ -571,15 +975,7 @@ export const OwnerView = ({
   shareUrl,
   spotify,
 }: {
-  actions: {
-    connect: () => Promise<void>;
-    finish: (id: string) => Promise<void>;
-    newRoom: () => Promise<void>;
-    queue: (id: string) => Promise<keyof OwnerCopy["result"]>;
-    switchAuto: (on: boolean) => Promise<void>;
-    signOut: () => Promise<void>;
-    unlink: () => Promise<void>;
-  };
+  actions: OwnerActions;
   copy: OwnerCopy;
   linkFailed: boolean;
   requests: OwnerRequest[] | null;
@@ -594,7 +990,7 @@ export const OwnerView = ({
 }) => {
   const { setPending, toast } = useListen();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [busy, startBusy] = useTransition();
+  const [, startBusy] = useTransition();
   const timers = useRef(new Map<string, number>());
 
   useEffect(() => {
@@ -607,7 +1003,35 @@ export const OwnerView = ({
     };
   }, []);
 
-  const visible = requests?.filter((request) => !hidden.has(request.id)) ?? [];
+  const [ordered, applyOrder] = useOptimistic(
+    requests ?? [],
+    (_: OwnerRequest[], next: OwnerRequest[]) => next
+  );
+
+  const visible = ordered.filter((request) => !hidden.has(request.id));
+
+  const reorder = (next: OwnerRequest[]) => {
+    const order = [
+      ...next,
+      ...ordered.filter((request) => hidden.has(request.id)),
+    ];
+
+    startBusy(async () => {
+      applyOrder(order);
+      await actions.reorder(order.map((request) => request.id));
+    });
+  };
+
+  const move = (id: string, how: Move) => {
+    reorder(moveItem(visible, id, how));
+  };
+
+  const queue = (id: string) => {
+    startBusy(async () => {
+      const result = await actions.queue(id);
+      toast({ text: copy.result[result] });
+    });
+  };
 
   const unhide = (id: string) => {
     setPending((count) => count - 1);
@@ -672,122 +1096,42 @@ export const OwnerView = ({
         <SpotifyCard actions={actions} copy={copy} spotify={spotify} />
       )}
 
-      <ol {...stylex.props(look.glass, look.list, styles.queue)}>
-        {requests === null && (
-          <li {...stylex.props(look.empty)}>{copy.failedLoad}</li>
-        )}
-        {requests !== null && visible.length === 0 && (
-          <li {...stylex.props(look.empty)}>{copy.empty}</li>
-        )}
-        {visible.map((request, i) => (
-          <li
-            key={request.id}
-            {...stylex.props(
-              styles.request,
-              request.art !== null && styles.withArt,
-              i > 0 && styles.requestDivided
-            )}
-          >
-            {request.art !== null && (
-              <Image
-                alt=""
-                height={100}
-                src={request.art}
-                unoptimized
-                width={100}
-                {...stylex.props(look.thumb)}
-              />
-            )}
-            <div>
-              <span {...stylex.props(styles.requestTitle)}>
-                {request.title}
-              </span>
-              <span {...stylex.props(styles.meta)}>{request.meta}</span>
-            </div>
-            <div {...stylex.props(styles.actions)}>
-              {request.link !== null && (
-                <a
-                  aria-label={copy.open}
-                  href={request.link}
-                  rel="noreferrer"
-                  target="_blank"
-                  {...stylex.props(look.icon)}
-                >
-                  <svg
-                    aria-hidden="true"
-                    fill="none"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    width="18"
-                  >
-                    <path
-                      d="M7 17L17 7M9 7h8v8"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2.4"
-                    />
-                  </svg>
-                </a>
-              )}
-              {request.queued && (
-                <span {...stylex.props(look.icon, styles.queuedIcon)}>
-                  <CheckMark />
-                  <span {...stylex.props(look.srOnly)}>{copy.queued}</span>
-                </span>
-              )}
-              {request.queueable && !request.queued && spotify.connected && (
-                <button
-                  aria-label={copy.queue}
-                  disabled={busy}
-                  onClick={() => {
-                    startBusy(async () => {
-                      const result = await actions.queue(request.id);
-                      toast({ text: copy.result[result] });
-                    });
-                  }}
-                  type="button"
-                  {...stylex.props(look.icon)}
-                >
-                  <SpotifyMark />
-                </button>
-              )}
-              {request.link === null && !spotify.connected && (
-                <a
-                  aria-label={copy.search}
-                  href={request.spotifySearch}
-                  rel="noreferrer"
-                  target="_blank"
-                  {...stylex.props(look.icon)}
-                >
-                  <SpotifyMark />
-                </a>
-              )}
-              {request.link === null && (
-                <a
-                  aria-label={copy.youtube}
-                  href={request.youtubeSearch}
-                  rel="noreferrer"
-                  target="_blank"
-                  {...stylex.props(look.icon)}
-                >
-                  <YoutubeMark />
-                </a>
-              )}
-              <button
-                aria-label={copy.done}
-                onClick={() => {
-                  played(request.id);
-                }}
-                type="button"
-                {...stylex.props(look.icon, styles.done)}
-              >
-                <CheckMark />
-              </button>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <DragDropProvider
+        onDragEnd={(event) => {
+          const { source } = event.operation;
+
+          if (
+            !event.canceled &&
+            isSortable(source) &&
+            source.initialIndex !== source.index
+          ) {
+            reorder(moveTo(visible, source.initialIndex, source.index));
+          }
+        }}
+      >
+        <ol {...stylex.props(look.glass, look.list, styles.queue)}>
+          {requests === null && (
+            <li {...stylex.props(look.empty)}>{copy.failedLoad}</li>
+          )}
+          {requests !== null && visible.length === 0 && (
+            <li {...stylex.props(look.empty)}>{copy.empty}</li>
+          )}
+          {visible.map((request, i) => (
+            <RequestRow
+              actions={actions}
+              connected={spotify.connected}
+              copy={copy}
+              index={i}
+              key={request.id}
+              last={i === visible.length - 1}
+              move={move}
+              played={played}
+              queue={queue}
+              request={request}
+            />
+          ))}
+        </ol>
+      </DragDropProvider>
       <form action={actions.signOut} {...stylex.props(styles.signOut)}>
         <button type="submit" {...stylex.props(styles.textButton)}>
           {copy.signOut}
