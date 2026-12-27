@@ -35,14 +35,14 @@ The listen pages are a small app for friends, separate from the portfolio: they 
 
 On the friend page, people search the iTunes catalogue straight from their browser (the Japanese store on a Japanese phone, the NZ store otherwise), or type a title, or paste a link, and the songs they sent stay listed on that phone. Every listen page is `noindex`.
 
-Requests live in Upstash Redis from the Vercel Marketplace, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Up to 100 wait at once, and one address can send 10 a minute, so a group on the same Wi-Fi still gets through. Cover art is only kept from Apple's `mzstatic.com` image servers. The free plan deletes a database after about 30 days without requests, so the `keep-redis-awake` schedule in `vercel.json` pings it once a day through `/api/keep-alive`, which needs `CRON_SECRET`.
+Requests live in Upstash Redis. Up to 100 wait at once, and one address can send 10 a minute, so a group on the same Wi-Fi still gets through. Cover art is only kept from Apple's `mzstatic.com` image servers. The free plan deletes a database after about 30 days without requests, so the `keep-redis-awake` schedule in `vercel.json` pings it once a day through `/api/keep-alive`, which needs `CRON_SECRET`.
 
 Spotify needs Premium and an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with Web API access. Add `https://taroj1205.poyo.jp/api/spotify/callback` as a redirect URI, plus `http://127.0.0.1:1205/api/spotify/callback` for local runs (Spotify doesn't accept `localhost`, so open the site on `127.0.0.1`, which `allowedDevOrigins` lets the dev server serve). Connect once from `/listen`; the refresh token stays in Redis. The app asks to control playback, read the current song and read recently played. A connection made before the read permissions existed shows a Reconnect button. With "Add to Spotify automatically" on, a request picked from search or sent as a Spotify track link goes into the queue as soon as it arrives, as long as Spotify is playing something. Typed titles never go in on their own, because the top search hit can be the wrong song, so they wait for the Spotify button on my page.
 
 | Variable | Where it comes from |
 | --- | --- |
 | `LISTEN_PASSWORD` | The password for my page at `/listen` |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Set by the Upstash Redis integration |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | The REST API section of the database in the Upstash console (not the read-only token) |
 | `CRON_SECRET` | A random string of letters and numbers, 16 or more characters |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | The Spotify app's settings. Without them nothing shows as playing |
 

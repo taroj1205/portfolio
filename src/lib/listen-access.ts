@@ -59,8 +59,8 @@ export const checkPassword = async (given: string, ip: string) => {
 
 const configured = () =>
   password() !== "" &&
-  (process.env.KV_REST_API_URL ?? "") !== "" &&
-  (process.env.KV_REST_API_TOKEN ?? "") !== "";
+  (process.env.UPSTASH_REDIS_REST_URL ?? "") !== "" &&
+  (process.env.UPSTASH_REDIS_REST_TOKEN ?? "") !== "";
 
 export const currentRoom = async () => {
   const [room] = await redis(["GET", ROOM]);
