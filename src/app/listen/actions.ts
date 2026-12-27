@@ -9,8 +9,10 @@ import { z } from "zod";
 import { checkPassword, replaceRoom, roomOpens } from "@/lib/listen-access";
 import {
   addSongRequest,
+  claimQueue,
   getSongRequest,
   markQueued,
+  releaseQueue,
   removeSongRequest,
   track,
 } from "@/lib/song-requests";
@@ -65,6 +67,35 @@ const owner = async () => {
   }
 };
 
+const queueOnce = async (request: SongRequest) => {
+  if (request.spotify === "queued" || !(await claimQueue(request.id))) {
+    return "queued";
+  }
+
+  let result: Awaited<ReturnType<typeof queueOnSpotify>>;
+
+  try {
+    result = await queueOnSpotify(request);
+  } catch (error) {
+    await releaseQueue(request.id);
+    throw error;
+  }
+
+  if (result !== "queued") {
+    await releaseQueue(request.id);
+
+    return result;
+  }
+
+  try {
+    await markQueued(request);
+  } catch (error) {
+    console.error("Saving the Spotify mark failed:", error);
+  }
+
+  return result;
+};
+
 const autoQueue = async (request: SongRequest) => {
   if (!canAutoQueue(request)) {
     return;
@@ -73,11 +104,17 @@ const autoQueue = async (request: SongRequest) => {
   const spotify = await spotifyStatus();
 
   if (spotify.connected && spotify.auto) {
-    const result = await queueOnSpotify(request);
+    await queueOnce(request);
+  }
+};
 
-    if (result === "queued") {
-      await markQueued(request);
-    }
+const roomState = async (key: string) => {
+  try {
+    return (await roomOpens(key)) ? "open" : "closed";
+  } catch (error) {
+    console.error("Room lookup failed:", error);
+
+    return "unknown";
   }
 };
 
@@ -86,11 +123,17 @@ export const requestSong = async (
   _: RequestState,
   data: FormData
 ): Promise<RequestState> => {
-  if (!(await roomOpens(key))) {
+  const from = text.parse(data.get("from"));
+  const room = await roomState(key);
+
+  if (room === "closed") {
     throw new Error("This listen link no longer works.");
   }
 
-  const from = text.parse(data.get("from"));
+  if (room === "unknown") {
+    return { from, status: "failed" };
+  }
+
   const song = text.parse(data.get("song"));
   const parsed = fields.safeParse({ from, song });
 
@@ -180,10 +223,9 @@ export const queueRequest = async (id: string) => {
   }
 
   try {
-    const result = await queueOnSpotify(request);
+    const result = await queueOnce(request);
 
     if (result === "queued") {
-      await markQueued(request);
       refresh();
     }
 

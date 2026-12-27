@@ -40,6 +40,7 @@ export interface OwnerCopy {
   empty: string;
   failedLoad: string;
   intro: string;
+  linkFailed: string;
   linkTitle: string;
   makeLink: string;
   newLink: string;
@@ -48,6 +49,7 @@ export interface OwnerCopy {
   noLink: string;
   open: string;
   played: string;
+  playedFailed: string;
   queue: string;
   queued: string;
   result: Record<
@@ -414,90 +416,28 @@ const SpotifyCard = ({
   );
 };
 
-export const OwnerView = ({
-  actions,
+const RoomCard = ({
   copy,
-  requests,
+  linkFailed,
+  newRoom,
   shareUrl,
-  spotify,
 }: {
-  actions: {
-    connect: () => Promise<void>;
-    finish: (id: string) => Promise<void>;
-    newRoom: () => Promise<void>;
-    queue: (id: string) => Promise<keyof OwnerCopy["result"]>;
-    switchAuto: (on: boolean) => Promise<void>;
-    signOut: () => Promise<void>;
-    unlink: () => Promise<void>;
-  };
   copy: OwnerCopy;
-  requests: OwnerRequest[] | null;
+  linkFailed: boolean;
+  newRoom: () => Promise<void>;
   shareUrl: string | null;
-  spotify: {
-    auto: boolean;
-    available: boolean;
-    connected: boolean;
-    failed: boolean;
-    reading: boolean;
-  };
 }) => {
-  const { setPending, toast } = useListen();
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const { toast } = useListen();
   const [busy, startBusy] = useTransition();
   const [confirming, setConfirming] = useState(false);
-  const timers = useRef(new Map<string, number>());
   const confirmTimer = useRef(0);
 
-  useEffect(() => {
-    const pending = timers.current;
-
-    return () => {
-      for (const timer of pending.values()) {
-        clearTimeout(timer);
-      }
-
+  useEffect(
+    () => () => {
       clearTimeout(confirmTimer.current);
-    };
-  }, []);
-
-  const visible = requests?.filter((request) => !hidden.has(request.id)) ?? [];
-
-  const unhide = (id: string) => {
-    setPending((count) => count - 1);
-    setHidden((current) => {
-      const next = new Set(current);
-      next.delete(id);
-
-      return next;
-    });
-  };
-
-  const played = (id: string) => {
-    setPending((count) => count + 1);
-    setHidden((current) => new Set(current).add(id));
-
-    timers.current.set(
-      id,
-      window.setTimeout(() => {
-        timers.current.delete(id);
-        void actions.finish(id).finally(() => {
-          unhide(id);
-        });
-      }, UNDO_MS)
-    );
-
-    toast({
-      text: copy.played,
-      undo: {
-        label: copy.undo,
-        run: () => {
-          clearTimeout(timers.current.get(id));
-          timers.current.delete(id);
-          unhide(id);
-        },
-      },
-    });
-  };
+    },
+    []
+  );
 
   const replaceLink = () => {
     if (shareUrl !== null && !confirming) {
@@ -512,7 +452,7 @@ export const OwnerView = ({
     clearTimeout(confirmTimer.current);
     setConfirming(false);
     startBusy(async () => {
-      await actions.newRoom();
+      await newRoom();
       toast({ text: copy.newLinkDone });
     });
   };
@@ -540,6 +480,177 @@ export const OwnerView = ({
     }
   };
 
+  let title = copy.linkTitle;
+
+  if (linkFailed) {
+    title = copy.linkFailed;
+  } else if (shareUrl === null) {
+    title = copy.noLink;
+  }
+
+  return (
+    <div {...stylex.props(look.glass, styles.card)}>
+      <span aria-hidden="true" {...stylex.props(styles.badge)}>
+        <svg fill="none" height="20" viewBox="0 0 24 24" width="20">
+          <path
+            d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth="2"
+          />
+        </svg>
+      </span>
+      <span {...stylex.props(styles.grow)}>
+        <span {...stylex.props(styles.cardTitle)}>{title}</span>
+        {shareUrl !== null && (
+          <span {...stylex.props(styles.cardNote, styles.nowrap)}>
+            {shareUrl.replace(/^https?:\/\//u, "")}
+          </span>
+        )}
+        {shareUrl !== null && (
+          <button
+            disabled={busy}
+            onClick={replaceLink}
+            type="button"
+            {...stylex.props(
+              styles.textButton,
+              styles.roomAction,
+              confirming && styles.confirm
+            )}
+          >
+            {confirming ? copy.newLinkConfirm : copy.newLink}
+          </button>
+        )}
+      </span>
+      {shareUrl === null ? (
+        !linkFailed && (
+          <button
+            disabled={busy}
+            onClick={replaceLink}
+            type="button"
+            {...stylex.props(look.pill)}
+          >
+            {copy.makeLink}
+          </button>
+        )
+      ) : (
+        <button
+          onClick={() => {
+            void share();
+          }}
+          type="button"
+          {...stylex.props(look.pill)}
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="15"
+            viewBox="0 0 24 24"
+            width="15"
+          >
+            <path
+              d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+            />
+          </svg>
+          {copy.share}
+        </button>
+      )}
+    </div>
+  );
+};
+
+export const OwnerView = ({
+  actions,
+  copy,
+  linkFailed,
+  requests,
+  shareUrl,
+  spotify,
+}: {
+  actions: {
+    connect: () => Promise<void>;
+    finish: (id: string) => Promise<void>;
+    newRoom: () => Promise<void>;
+    queue: (id: string) => Promise<keyof OwnerCopy["result"]>;
+    switchAuto: (on: boolean) => Promise<void>;
+    signOut: () => Promise<void>;
+    unlink: () => Promise<void>;
+  };
+  copy: OwnerCopy;
+  linkFailed: boolean;
+  requests: OwnerRequest[] | null;
+  shareUrl: string | null;
+  spotify: {
+    auto: boolean;
+    available: boolean;
+    connected: boolean;
+    failed: boolean;
+    reading: boolean;
+  };
+}) => {
+  const { setPending, toast } = useListen();
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [busy, startBusy] = useTransition();
+  const timers = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    const pending = timers.current;
+
+    return () => {
+      for (const timer of pending.values()) {
+        clearTimeout(timer);
+      }
+    };
+  }, []);
+
+  const visible = requests?.filter((request) => !hidden.has(request.id)) ?? [];
+
+  const unhide = (id: string) => {
+    setPending((count) => count - 1);
+    setHidden((current) => {
+      const next = new Set(current);
+      next.delete(id);
+
+      return next;
+    });
+  };
+
+  const played = (id: string) => {
+    setPending((count) => count + 1);
+    setHidden((current) => new Set(current).add(id));
+
+    timers.current.set(
+      id,
+      window.setTimeout(() => {
+        timers.current.delete(id);
+        void actions
+          .finish(id)
+          .catch(() => {
+            toast({ text: copy.playedFailed });
+          })
+          .finally(() => {
+            unhide(id);
+          });
+      }, UNDO_MS)
+    );
+
+    toast({
+      text: copy.played,
+      undo: {
+        label: copy.undo,
+        run: () => {
+          clearTimeout(timers.current.get(id));
+          timers.current.delete(id);
+          unhide(id);
+        },
+      },
+    });
+  };
+
   return (
     <div {...stylex.props(look.narrow)}>
       <h2 {...stylex.props(look.large, styles.title)}>
@@ -550,77 +661,12 @@ export const OwnerView = ({
       </h2>
       <p {...stylex.props(look.lead)}>{copy.intro}</p>
 
-      <div {...stylex.props(look.glass, styles.card)}>
-        <span aria-hidden="true" {...stylex.props(styles.badge)}>
-          <svg fill="none" height="20" viewBox="0 0 24 24" width="20">
-            <path
-              d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeWidth="2"
-            />
-          </svg>
-        </span>
-        <span {...stylex.props(styles.grow)}>
-          <span {...stylex.props(styles.cardTitle)}>
-            {shareUrl === null ? copy.noLink : copy.linkTitle}
-          </span>
-          {shareUrl !== null && (
-            <span {...stylex.props(styles.cardNote, styles.nowrap)}>
-              {shareUrl.replace(/^https?:\/\//u, "")}
-            </span>
-          )}
-          {shareUrl !== null && (
-            <button
-              disabled={busy}
-              onClick={replaceLink}
-              type="button"
-              {...stylex.props(
-                styles.textButton,
-                styles.roomAction,
-                confirming && styles.confirm
-              )}
-            >
-              {confirming ? copy.newLinkConfirm : copy.newLink}
-            </button>
-          )}
-        </span>
-        {shareUrl === null ? (
-          <button
-            disabled={busy}
-            onClick={replaceLink}
-            type="button"
-            {...stylex.props(look.pill)}
-          >
-            {copy.makeLink}
-          </button>
-        ) : (
-          <button
-            onClick={() => {
-              void share();
-            }}
-            type="button"
-            {...stylex.props(look.pill)}
-          >
-            <svg
-              aria-hidden="true"
-              fill="none"
-              height="15"
-              viewBox="0 0 24 24"
-              width="15"
-            >
-              <path
-                d="M12 3v12M7.5 7.5 12 3l4.5 4.5M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-              />
-            </svg>
-            {copy.share}
-          </button>
-        )}
-      </div>
+      <RoomCard
+        copy={copy}
+        linkFailed={linkFailed}
+        newRoom={actions.newRoom}
+        shareUrl={shareUrl}
+      />
 
       {spotify.available && (
         <SpotifyCard actions={actions} copy={copy} spotify={spotify} />

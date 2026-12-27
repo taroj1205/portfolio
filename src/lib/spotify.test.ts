@@ -9,6 +9,7 @@ import { canAutoQueue, queueOnSpotify, spotifyTrackUri } from "./spotify";
 const account = new Map<string, string>();
 const calls: string[] = [];
 let queueStatus = 204;
+let disconnectDuringRefresh = false;
 
 const request = (extra: Partial<SongRequest> = {}): SongRequest => ({
   at: 0,
@@ -33,6 +34,21 @@ const redisReply = (command: string[]) => {
     return rest.length / 2;
   }
 
+  if (name === "EVAL") {
+    const refresh = rest[2] ?? "";
+    const fields = rest.slice(3);
+
+    if (account.get("refresh") !== refresh) {
+      return 0;
+    }
+
+    for (let i = 0; i < fields.length; i += 2) {
+      account.set(fields[i] ?? "", fields[i + 1] ?? "");
+    }
+
+    return 1;
+  }
+
   throw new Error(`Unexpected Redis command ${name ?? ""}`);
 };
 
@@ -54,6 +70,10 @@ const respond = async (url: URL, init?: RequestInit) => {
   }
 
   if (url.pathname === "/api/token") {
+    if (disconnectDuringRefresh) {
+      account.clear();
+    }
+
     return await Promise.resolve(
       Response.json({ access_token: "fresh", expires_in: 3600 })
     );
@@ -73,6 +93,7 @@ describe("Spotify queue", () => {
     account.clear();
     calls.length = 0;
     queueStatus = 204;
+    disconnectDuringRefresh = false;
     vi.stubEnv("KV_REST_API_URL", "https://redis.test");
     vi.stubEnv("KV_REST_API_TOKEN", "token");
     vi.stubEnv("SPOTIFY_CLIENT_ID", "id");
@@ -164,5 +185,15 @@ describe("Spotify queue", () => {
     account.set("refresh", "refresh-token");
     queueStatus = 404;
     assert.equal(await queueOnSpotify(request()), "idle");
+  });
+
+  it("doesn't bring the account back when you disconnect mid-refresh", async () => {
+    account.set("refresh", "refresh-token");
+    account.set("expires", "0");
+    disconnectDuringRefresh = true;
+
+    await queueOnSpotify(request());
+
+    assert.equal(account.size, 0);
   });
 });

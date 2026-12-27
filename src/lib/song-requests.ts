@@ -2,12 +2,18 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { redis } from "./redis";
+import { hit, redis } from "./redis";
 
 const REQUESTS = "listen:requests";
 const MAX_REQUESTS = 100;
 const BURST = 10;
 const BURST_SECONDS = 60;
+
+const QUEUE_CLAIM_SECONDS = 60 * 60 * 24;
+
+const ADD_IF_ROOM = `if redis.call("HLEN", KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
+redis.call("HSET", KEYS[1], ARGV[2], ARGV[3])
+return 1`;
 
 const MARK_IF_WAITING = `if redis.call("HEXISTS", KEYS[1], ARGV[1]) == 1 then return redis.call("HSET", KEYS[1], ARGV[1], ARGV[2]) end return 0`;
 
@@ -41,20 +47,8 @@ export const addSongRequest = async ({
   song: string;
   track?: SongRequest["track"];
 }) => {
-  const rate = `listen:rate:${ip}`;
-
-  const [, sent, waiting] = await redis(
-    ["SET", rate, "0", "EX", String(BURST_SECONDS), "NX"],
-    ["INCR", rate],
-    ["HLEN", REQUESTS]
-  );
-
-  if (z.number().parse(sent) > BURST) {
+  if ((await hit(`listen:rate:${ip}`, BURST_SECONDS)) > BURST) {
     return { status: "slow" } as const;
-  }
-
-  if (z.number().parse(waiting) >= MAX_REQUESTS) {
-    return { status: "full" } as const;
   }
 
   const request: SongRequest = {
@@ -65,9 +59,19 @@ export const addSongRequest = async ({
     track: picked,
   };
 
-  await redis(["HSET", REQUESTS, request.id, JSON.stringify(request)]);
+  const [added] = await redis([
+    "EVAL",
+    ADD_IF_ROOM,
+    "1",
+    REQUESTS,
+    String(MAX_REQUESTS),
+    request.id,
+    JSON.stringify(request),
+  ]);
 
-  return { request, status: "sent" } as const;
+  return added === 1
+    ? ({ request, status: "sent" } as const)
+    : ({ status: "full" } as const);
 };
 
 export const getSongRequest = async (id: string) => {
@@ -100,4 +104,21 @@ export const markQueued = async (request: SongRequest) => {
 
 export const removeSongRequest = async (id: string) => {
   await redis(["HDEL", REQUESTS, id]);
+};
+
+export const claimQueue = async (id: string) => {
+  const [claimed] = await redis([
+    "SET",
+    `listen:queueing:${id}`,
+    "1",
+    "EX",
+    String(QUEUE_CLAIM_SECONDS),
+    "NX",
+  ]);
+
+  return claimed === "OK";
+};
+
+export const releaseQueue = async (id: string) => {
+  await redis(["DEL", `listen:queueing:${id}`]);
 };

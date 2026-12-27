@@ -7,7 +7,7 @@ import {
 
 import { z } from "zod";
 
-import { redis } from "./redis";
+import { hit, redis } from "./redis";
 
 const ROOM = "listen:room";
 const SIGN_IN_TRIES = 5;
@@ -50,19 +50,17 @@ export const sessionValid = (token: string, now = Date.now()) => {
 };
 
 export const checkPassword = async (given: string, ip: string) => {
-  const tries = `listen:sign-in:${ip}`;
-
-  const [, count] = await redis(
-    ["SET", tries, "0", "EX", String(SIGN_IN_SECONDS), "NX"],
-    ["INCR", tries]
-  );
-
-  if (z.number().parse(count) > SIGN_IN_TRIES) {
+  if ((await hit(`listen:sign-in:${ip}`, SIGN_IN_SECONDS)) > SIGN_IN_TRIES) {
     return "slow";
   }
 
   return same(given, password()) ? "ok" : "wrong";
 };
+
+const configured = () =>
+  password() !== "" &&
+  (process.env.KV_REST_API_URL ?? "") !== "" &&
+  (process.env.KV_REST_API_TOKEN ?? "") !== "";
 
 export const currentRoom = async () => {
   const [room] = await redis(["GET", ROOM]);
@@ -71,6 +69,10 @@ export const currentRoom = async () => {
 };
 
 export const roomOpens = async (key: string) => {
+  if (!configured()) {
+    return false;
+  }
+
   const room = await currentRoom();
 
   return room !== null && same(key, room);

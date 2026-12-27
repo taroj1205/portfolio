@@ -35,3 +35,13 @@ export const redis = async (...commands: string[][]) => {
       return r.result;
     });
 };
+
+const HIT = `local count = redis.call("INCR", KEYS[1])
+if redis.call("TTL", KEYS[1]) < 0 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end
+return count`;
+
+export const hit = async (key: string, seconds: number) => {
+  const [count] = await redis(["EVAL", HIT, "1", key, String(seconds)]);
+
+  return z.number().parse(count);
+};

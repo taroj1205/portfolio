@@ -229,11 +229,30 @@ const linkKind = (
   return kinds.link;
 };
 
+const storage = {
+  get: (key: string) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+
 const readSent = () => {
   try {
     const parsed = z
       .array(sentItem)
-      .safeParse(JSON.parse(localStorage.getItem(SENT) ?? "[]"));
+      .safeParse(JSON.parse(storage.get(SENT) ?? "[]"));
 
     return parsed.success ? parsed.data : [];
   } catch {
@@ -244,14 +263,30 @@ const readSent = () => {
 const sentListeners = new Set<() => void>();
 let sentCache: SentItem[] | null = null;
 
+const notifySent = () => {
+  for (const listener of sentListeners) {
+    listener();
+  }
+};
+
+const syncSent = (event: StorageEvent) => {
+  if (event.key === SENT) {
+    sentCache = readSent();
+    notifySent();
+  }
+};
+
 const sentStore = {
   add: (item: SentItem) => {
-    sentCache = [item, ...sentStore.read()].slice(0, MAX_SENT);
-    localStorage.setItem(SENT, JSON.stringify(sentCache));
+    const stored = readSent();
+    const known = stored.length > 0 ? stored : (sentCache ?? []);
 
-    for (const listener of sentListeners) {
-      listener();
-    }
+    sentCache = [item, ...known.filter(({ at }) => at !== item.at)].slice(
+      0,
+      MAX_SENT
+    );
+    storage.set(SENT, JSON.stringify(sentCache));
+    notifySent();
   },
   read: () => {
     sentCache ??= readSent();
@@ -260,10 +295,18 @@ const sentStore = {
   },
   server: () => null,
   subscribe: (listener: () => void) => {
+    if (sentListeners.size === 0) {
+      addEventListener("storage", syncSent);
+    }
+
     sentListeners.add(listener);
 
     return () => {
       sentListeners.delete(listener);
+
+      if (sentListeners.size === 0) {
+        removeEventListener("storage", syncSent);
+      }
     };
   },
 };
@@ -570,6 +613,8 @@ export const RequestView = ({
 
   const [state, formAction, pending] = useActionState(
     async (previous: RequestState, data: FormData) => {
+      const submittedPick = pick;
+
       const item: SentItem =
         pick === null
           ? { at: Date.now(), subtitle: kind ?? copy.onList, title: term }
@@ -580,14 +625,14 @@ export const RequestView = ({
               title: pick.title,
             };
 
-      localStorage.setItem(FROM, from.current?.value.trim() ?? "");
+      storage.set(FROM, from.current?.value.trim() ?? "");
 
       const next = await action(previous, data);
 
       if (next.status === "sent") {
         sentStore.add(item);
-        setSong("");
-        setPick(null);
+        setSong((current) => (current.trim() === term ? "" : current));
+        setPick((current) => (current === submittedPick ? null : current));
         toast({ text: copy.sent });
       }
 
@@ -598,7 +643,7 @@ export const RequestView = ({
 
   useEffect(() => {
     if (from.current !== null && from.current.value === "") {
-      from.current.value = localStorage.getItem(FROM) ?? "";
+      from.current.value = storage.get(FROM) ?? "";
     }
   }, []);
 

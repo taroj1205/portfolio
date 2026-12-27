@@ -73,6 +73,7 @@ const toOwnerRequest = (
 const loadOwner = async () => {
   let requests: SongRequest[] | null = null;
   let room: string | null = null;
+  let roomFailed = false;
 
   let spotify = {
     auto: false,
@@ -90,6 +91,7 @@ const loadOwner = async () => {
   try {
     room = await currentRoom();
   } catch (error) {
+    roomFailed = true;
     console.error("Listen room failed to load:", error);
   }
 
@@ -99,7 +101,7 @@ const loadOwner = async () => {
     console.error("Spotify status failed:", error);
   }
 
-  return { requests, room, spotify };
+  return { requests, room, roomFailed, spotify };
 };
 
 const Owner = async ({ searchParams }: PageProps<"/listen">) => {
@@ -136,10 +138,8 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
     );
   }
 
-  const [{ now, tracks }, { requests, room, spotify }] = await Promise.all([
-    loadNow(),
-    loadOwner(),
-  ]);
+  const [{ now, tracks }, { requests, room, roomFailed, spotify }] =
+    await Promise.all([loadNow(), loadOwner()]);
 
   const [track] = tracks;
 
@@ -235,6 +235,14 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
               ),
               open: t("listen.owner.open", "Open link"),
               played: t("listen.owner.played", "Marked as played"),
+              playedFailed: t(
+                "listen.owner.playedFailed",
+                "Couldn't remove it. It's back on the list, so try again."
+              ),
+              linkFailed: t(
+                "listen.owner.linkFailed",
+                "Couldn't load the friend link. This page tries again shortly."
+              ),
               queue: t("listen.owner.queue", "Add to Spotify queue"),
               queued: t("listen.owner.queued", "In your Spotify queue"),
               result: {
@@ -276,6 +284,7 @@ const Owner = async ({ searchParams }: PageProps<"/listen">) => {
                 toOwnerRequest(request, now, locale)
               ) ?? null
             }
+            linkFailed={roomFailed}
             shareUrl={
               room === null ? null : new URL(`/listen/${room}`, siteUrl).href
             }

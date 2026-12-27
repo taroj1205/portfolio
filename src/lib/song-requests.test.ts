@@ -5,14 +5,17 @@ import { z } from "zod";
 
 import {
   addSongRequest,
+  claimQueue,
   getSongRequest,
   listSongRequests,
   markQueued,
+  releaseQueue,
   removeSongRequest,
   track,
 } from "./song-requests";
 
 const counters = new Map<string, number>();
+const expiries = new Map<string, number>();
 const hash = new Map<string, string>();
 
 const run = (command: string, key: string, field: string, value: string) => {
@@ -56,20 +59,46 @@ const run = (command: string, key: string, field: string, value: string) => {
       return Number(hash.delete(field));
     }
 
+    case "DEL": {
+      return Number(counters.delete(key));
+    }
+
     default: {
       throw new Error(`Unexpected Redis command ${command}`);
     }
   }
 };
 
-const markIfWaiting = (command: string[]) => {
-  const id = command[4] ?? "";
+const evaluate = (command: string[]) => {
+  const [, script = "", , key = "", first = "", second = "", third = ""] =
+    command;
 
-  if (!hash.has(id)) {
+  if (script.includes("INCR")) {
+    const next = (counters.get(key) ?? 0) + 1;
+    counters.set(key, next);
+
+    if (!expiries.has(key)) {
+      expiries.set(key, Number(first));
+    }
+
+    return next;
+  }
+
+  if (script.includes("HLEN")) {
+    if (hash.size >= Number(first)) {
+      return 0;
+    }
+
+    hash.set(second, third);
+
+    return 1;
+  }
+
+  if (!hash.has(first)) {
     return 0;
   }
 
-  hash.set(id, command[5] ?? "");
+  hash.set(first, second);
 
   return 1;
 };
@@ -85,6 +114,7 @@ const request = async (from: string, ip: string, song: string) => {
 describe("song requests", () => {
   beforeEach(() => {
     counters.clear();
+    expiries.clear();
     hash.clear();
     vi.stubEnv("KV_REST_API_URL", "https://redis.test");
     vi.stubEnv("KV_REST_API_TOKEN", "token");
@@ -98,7 +128,7 @@ describe("song requests", () => {
           body.map((command) => ({
             result:
               command[0] === "EVAL"
-                ? markIfWaiting(command)
+                ? evaluate(command)
                 : run(
                     command[0] ?? "",
                     command[1] ?? "",
@@ -192,5 +222,36 @@ describe("song requests", () => {
         .success,
       false
     );
+  });
+
+  it("gives every rate-limit window an expiry", async () => {
+    await request("", "1.1.1.1", "One");
+
+    assert.equal(expiries.get("listen:rate:1.1.1.1"), 60);
+  });
+
+  it("never goes past a hundred when the last spots are taken at once", async () => {
+    await Promise.all(
+      Array.from(
+        { length: 99 },
+        async (_, i) => await request("", `ip-${i}`, `${i}`)
+      )
+    );
+
+    const last = await Promise.all([
+      request("", "a", "A"),
+      request("", "b", "B"),
+    ]);
+
+    assert.deepEqual(last.toSorted(), ["full", "sent"]);
+    assert.equal(hash.size, 100);
+  });
+
+  it("lets only one caller queue a request on Spotify", async () => {
+    assert.equal(await claimQueue("id"), true);
+    assert.equal(await claimQueue("id"), false);
+
+    await releaseQueue("id");
+    assert.equal(await claimQueue("id"), true);
   });
 });

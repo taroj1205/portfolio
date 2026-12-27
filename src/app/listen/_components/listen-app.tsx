@@ -394,6 +394,7 @@ export const ListenApp = ({
     timer.current = window.setTimeout(
       () => {
         setShown(false);
+        setCurrent((shownToast) => shownToast && { text: shownToast.text });
       },
       next.undo === undefined ? 2600 : 5000
     );
@@ -510,7 +511,9 @@ export const ListenApp = ({
               <button
                 onClick={() => {
                   current.undo?.run();
+                  clearTimeout(timer.current);
                   setShown(false);
+                  setCurrent({ text: current.text });
                 }}
                 type="button"
                 {...stylex.props(styles.undo)}

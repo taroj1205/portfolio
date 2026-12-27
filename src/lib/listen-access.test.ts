@@ -52,6 +52,14 @@ describe("listen access", () => {
       return await Promise.resolve(
         Response.json(
           commands.map((command) => {
+            if (command[0] === "EVAL") {
+              const key = command[3] ?? "";
+              const next = Number(store.get(key) ?? 0) + 1;
+              store.set(key, String(next));
+
+              return { result: next };
+            }
+
             if (command[0] === "SET" && !command.includes("NX")) {
               store.set(command[1] ?? "", command[2] ?? "");
 
@@ -110,5 +118,16 @@ describe("listen access", () => {
     assert.notEqual(first, second);
     assert.equal(await roomOpens(first), false);
     assert.ok(await roomOpens(second));
+  });
+
+  it("keeps every room closed until the password and Redis are set", async () => {
+    const room = await replaceRoom();
+
+    vi.stubEnv("LISTEN_PASSWORD", "");
+    assert.equal(await roomOpens(room), false);
+
+    vi.stubEnv("LISTEN_PASSWORD", "hunter2");
+    vi.stubEnv("KV_REST_API_TOKEN", "");
+    assert.equal(await roomOpens(room), false);
   });
 });

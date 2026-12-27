@@ -91,7 +91,11 @@ const requestTokens = async (body: Record<string, string>) => {
   return tokens.parse(await res.json());
 };
 
-const saveTokens = async (fresh: z.infer<typeof tokens>) => {
+const SAVE_IF_SAME_ACCOUNT = `if redis.call("HGET", KEYS[1], "refresh") ~= ARGV[1] then return 0 end
+redis.call("HSET", KEYS[1], unpack(ARGV, 2))
+return 1`;
+
+const tokenFields = (fresh: z.infer<typeof tokens>) => {
   const fields = [
     "access",
     fresh.access_token,
@@ -107,7 +111,7 @@ const saveTokens = async (fresh: z.infer<typeof tokens>) => {
     fields.push("scope", fresh.scope);
   }
 
-  await redis(["HSET", ACCOUNT, ...fields]);
+  return fields;
 };
 
 export const startSpotifyLogin = async ({
@@ -167,13 +171,13 @@ export const finishSpotifyLogin = async ({
   }
 
   try {
-    await saveTokens(
-      await requestTokens({
-        code,
-        grant_type: "authorization_code",
-        redirect_uri: redirectUri,
-      })
-    );
+    const fresh = await requestTokens({
+      code,
+      grant_type: "authorization_code",
+      redirect_uri: redirectUri,
+    });
+
+    await redis(["DEL", ACCOUNT], ["HSET", ACCOUNT, ...tokenFields(fresh)]);
   } catch (error) {
     console.error("Spotify sign-in failed:", error);
 
@@ -213,7 +217,14 @@ const accessToken = async () => {
     refresh_token: refresh,
   });
 
-  await saveTokens(fresh);
+  await redis([
+    "EVAL",
+    SAVE_IF_SAME_ACCOUNT,
+    "1",
+    ACCOUNT,
+    refresh,
+    ...tokenFields(fresh),
+  ]);
 
   return fresh.access_token;
 };
@@ -244,7 +255,7 @@ export const setAutoQueue = async (on: boolean) => {
 };
 
 export const disconnectSpotify = async () => {
-  await redis(["DEL", ACCOUNT]);
+  await redis(["DEL", ACCOUNT], ["DEL", AUTO]);
 };
 
 export const spotifyTrackUri = (song: string) => {
@@ -325,6 +336,10 @@ export const queueOnSpotify = async (request: SongRequest) => {
 };
 
 const readSpotify = async (path: string) => {
+  if (!spotifyConfigured()) {
+    return null;
+  }
+
   const token = await accessToken();
 
   if (token === null) {
