@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const daily = [{ key: "Cache-Control", value: "public, max-age=86400" }];
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["127.0.0.1"],
   headers() {
     return [
       "/manifest.webmanifest",

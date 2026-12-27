@@ -16,14 +16,15 @@ export const isLocale = (value: string): value is Locale =>
 export const intlLocale = (locale: Locale) =>
   locale === "ja" ? "ja-JP" : "en-NZ";
 
-export const getTranslator =
+export const translatorFor =
+  <T extends Messages>(dictionary: T) =>
   (locale: Locale) =>
-  (key: MessageKey<typeof ja>, english: string): string => {
+  (key: MessageKey<T>, english: string): string => {
     if (locale === "en") {
       return english;
     }
 
-    let message: string | Messages = ja;
+    let message: string | Messages = dictionary;
 
     for (const part of key.split(".")) {
       if (typeof message === "string" || !Object.hasOwn(message, part)) {
@@ -35,3 +36,5 @@ export const getTranslator =
 
     return typeof message === "string" ? message : english;
   };
+
+export const getTranslator = translatorFor(ja);
