@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 
 import { langFrom, langFromHeader } from "../_lib/i18n";
 import type { Lang, Text } from "../_lib/i18n";
+import { ogUrl } from "../_lib/share";
 import { Game } from "./_components/game";
 import { copy } from "./_lib/copy";
 import { pointsText, queryOf, rankOf, readResult } from "./_lib/result";
@@ -56,7 +57,7 @@ export const generateMetadata = async ({
   const image = {
     alt: title,
     height: 630,
-    url: `/games/keshibo/og?${query.toString()}`,
+    url: ogUrl("keshibo", query),
     width: 1200,
   };
 
