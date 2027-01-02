@@ -2,16 +2,19 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const ATTEMPTS = 3;
 
-const fetchRetrying = async (
+const readRetrying = async <T>(
   url: string,
+  read: (response: Response) => Promise<T>,
   left = ATTEMPTS
-): Promise<Response> => {
+): Promise<T> => {
   try {
     const response = await fetch(url);
 
-    if (response.ok || left <= 1) {
-      return response;
+    if (!response.ok) {
+      throw new Error(`${url} answered ${response.status}`);
     }
+
+    return await read(response);
   } catch (error) {
     if (left <= 1) {
       throw error;
@@ -20,15 +23,14 @@ const fetchRetrying = async (
 
   await sleep(500);
 
-  return await fetchRetrying(url, left - 1);
+  return await readRetrying(url, read, left - 1);
 };
 
 export const loadGoogleFont = async (family: string, text: string) => {
-  const sheet = await fetchRetrying(
-    `https://fonts.googleapis.com/css2?family=${family}&text=${encodeURIComponent(text)}`
+  const css = await readRetrying(
+    `https://fonts.googleapis.com/css2?family=${family}&text=${encodeURIComponent(text)}`,
+    async (response) => await response.text()
   );
-
-  const css = await sheet.text();
 
   const source =
     /src: url\((?<source>.+?)\) format\('(?:opentype|truetype)'\)/u.exec(css)
@@ -38,7 +40,8 @@ export const loadGoogleFont = async (family: string, text: string) => {
     throw new Error(`${family} is unavailable`);
   }
 
-  const font = await fetchRetrying(source);
-
-  return await font.arrayBuffer();
+  return await readRetrying(
+    source,
+    async (response) => await response.arrayBuffer()
+  );
 };

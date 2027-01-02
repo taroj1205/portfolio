@@ -20,23 +20,35 @@ const drop = () => {
   throw new TypeError("fetch failed");
 };
 
+const cutOff = () =>
+  new Response(
+    new ReadableStream({
+      start: (controller) => {
+        controller.error(new TypeError("terminated"));
+      },
+    })
+  );
+
+const unavailable = () => new Response(null, { status: 503 });
+
 describe("google font", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("retries a dropped connection or an error reply before giving up", async () => {
+  it("retries a dropped connection, an error reply or a cut-off body", async () => {
     const fetch = stubFetch([
       drop,
       () => new Response(sheet),
-      () => new Response(null, { status: 503 }),
+      unavailable,
+      cutOff,
       () => new Response(new Uint8Array([1, 2, 3])),
     ]);
 
     const font = await loadGoogleFont("Shippori+Mincho:wght@700", "水");
 
     assert.deepEqual([...new Uint8Array(font)], [1, 2, 3]);
-    assert.equal(fetch.mock.calls.length, 4);
+    assert.equal(fetch.mock.calls.length, 5);
   });
 
   it("fails after three dropped connections", async () => {
@@ -47,5 +59,14 @@ describe("google font", () => {
       /fetch failed/u
     );
     assert.equal(fetch.mock.calls.length, 3);
+  });
+
+  it("names the status when every reply is an error", async () => {
+    stubFetch([unavailable, unavailable, unavailable]);
+
+    await assert.rejects(
+      loadGoogleFont("Shippori+Mincho:wght@700", "水"),
+      /answered 503/u
+    );
   });
 });
