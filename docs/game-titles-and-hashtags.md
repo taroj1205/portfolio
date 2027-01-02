@@ -22,7 +22,7 @@ Read the title from `copy` instead of typing the kanji again.
 
 - `_lib/copy.ts`: `name` in both languages. 餅つきマスター and 息止め型抜き also keep a `reading`.
 - `_components/hud.tsx`: the `<h1 lang="ja">` shows `copy.ja.name` with its kana reading above it.
-- `og/route.tsx`: the header row, the pitch headline, and the glyph string passed to `loadMincho`. Build that string from `copy`, because a glyph missing from it renders as a box.
+- `og/card.tsx`: the header row, the pitch headline, and the glyph string passed to `loadMincho`. Build that string from `copy`, because a glyph missing from it renders as a box. `og/route.ts` renders it for shared results, `og/[lang]/route.ts` builds the no-result card per language at build time, and the page picks between them with `ogUrl`, so link previews of a plain game page never run the renderer.
 - `_lib/result.ts`: the first line of the share text, in both languages.
 - The tests that compare share text exactly.
 

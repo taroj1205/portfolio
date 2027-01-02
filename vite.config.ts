@@ -22,7 +22,7 @@ export default defineConfig({
       },
       {
         files: [
-          "src/app/**/og/route.tsx",
+          "src/app/**/og/card.tsx",
           "src/app/**/opengraph-image.tsx",
           "src/lib/app-icon.tsx",
         ],

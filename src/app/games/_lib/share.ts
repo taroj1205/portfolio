@@ -16,3 +16,11 @@ export interface ShareLabels {
 
 export const postUrl = (share: Share) =>
   `https://x.com/intent/tweet?${new URLSearchParams({ text: share.text, url: share.url }).toString()}`;
+
+export const ogUrl = (game: string, query: URLSearchParams) => {
+  const lang = query.get("l");
+
+  return query.size === 1 && lang !== null
+    ? `/games/${game}/og/${lang}`
+    : `/games/${game}/og?${query.toString()}`;
+};

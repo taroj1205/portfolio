@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { langFrom } from "../_lib/i18n";
 import type { Text } from "../_lib/i18n";
+import { ogUrl } from "../_lib/share";
 import { Game } from "./_components/game";
 import { careerQuery, describeCareer, readCareer } from "./_lib/career";
 import { copy } from "./_lib/copy";
@@ -35,7 +36,7 @@ export const generateMetadata = async ({
   const image = {
     alt: title,
     height: 630,
-    url: `/games/mizukiri/og?${query.toString()}`,
+    url: ogUrl("mizukiri", query),
     width: 1200,
   };
 
