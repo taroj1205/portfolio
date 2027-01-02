@@ -7,16 +7,22 @@ const readRetrying = async <T>(
   read: (response: Response) => Promise<T>,
   left = ATTEMPTS
 ): Promise<T> => {
+  let permanent = false;
+
   try {
     const response = await fetch(url);
 
     if (!response.ok) {
+      permanent =
+        response.status < 500 &&
+        response.status !== 408 &&
+        response.status !== 429;
       throw new Error(`${url} answered ${response.status}`);
     }
 
     return await read(response);
   } catch (error) {
-    if (left <= 1) {
+    if (permanent || left <= 1) {
       throw error;
     }
   }

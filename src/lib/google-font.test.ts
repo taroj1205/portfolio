@@ -61,6 +61,20 @@ describe("google font", () => {
     assert.equal(fetch.mock.calls.length, 3);
   });
 
+  it("retries a rate limit but gives up on a missing font at once", async () => {
+    const fetch = stubFetch([
+      () => new Response(null, { status: 429 }),
+      () => new Response(sheet),
+      () => new Response(null, { status: 404 }),
+    ]);
+
+    await assert.rejects(
+      loadGoogleFont("Shippori+Mincho:wght@700", "水"),
+      /answered 404/u
+    );
+    assert.equal(fetch.mock.calls.length, 3);
+  });
+
   it("names the status when every reply is an error", async () => {
     stubFetch([unavailable, unavailable, unavailable]);
 
